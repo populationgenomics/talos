@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - dev
+      - include-avi-scores
 
 permissions:
   id-token: write
