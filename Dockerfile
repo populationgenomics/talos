@@ -55,10 +55,10 @@ FROM base AS talos
 COPY --from=compiler /bcftools_install/usr/local/bin/* /usr/local/bin/
 COPY --from=compiler /bcftools_install/usr/local/libexec/bcftools/* /usr/local/libexec/bcftools/
 
-ARG ECHTVAR_VERSION=v0.2.2
+ARG ECHTVAR_VERSION=v0.2.4
 ENV VERSION=13.0.0
 
-RUN wget -q -O /bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar" && \
+RUN wget -q -O /bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar-v0.2.4-x86_64-unknown-linux-musl" && \
     chmod +x /bin/echtvar
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /uvx /bin/

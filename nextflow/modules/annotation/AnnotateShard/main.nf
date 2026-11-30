@@ -2,7 +2,7 @@ process AnnotateShard {
     container params.container
     publishDir { annotated_dir }, mode: 'copy'
 
-    // annotate one shard. echtvar (gnomAD + AlphaMissense) and bcftools csq run on the sites-only
+    // annotate one shard. echtvar (gnomAD + AlphaMissense, + AVI if given) and bcftools csq run on the sites-only
     // VCF, which is a small fraction of the full-width shard for any multi-sample cohort. The INFO
     // fields they add are then lifted onto the full-width BCF with bcftools annotate, matching on
     // CHROM/POS/REF/ALT - exact, as NormaliseVcf has already atomised every record.
@@ -19,6 +19,8 @@ process AnnotateShard {
         tuple val(cohort), path(full_bcf), path(full_csi), path(sites_vcf), val(annotated_dir)
         path gnomad_zip
         path am_zip
+        // optional AlphaGenome AVI SNV scores - [] when absent
+        path avi_zip
         path gff3
         path reference
 
@@ -27,12 +29,14 @@ process AnnotateShard {
 
     script:
         def name = full_bcf.simpleName
+        def avi = avi_zip ? "-e ${avi_zip}" : ''
         """
         set -euo pipefail
 
         echtvar anno \
             -e ${gnomad_zip} \
             -e ${am_zip} \
+            ${avi} \
             ${sites_vcf} \
             "${name}_sites_echtvar.vcf.bgz"
 
