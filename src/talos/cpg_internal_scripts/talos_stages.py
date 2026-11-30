@@ -373,6 +373,16 @@ class RunHailFiltering(stage.CohortStage):
             },
         )
 
+        # late-application of AVI data, during the analysis phase
+        avi_arg = ''
+        if any(
+            check_name in config.config_retrieve(['references', 'avi_datasets'], [])
+            for check_name in ['all', cohort.dataset.name]
+        ):
+            avi_ht_gcs = config.config_retrieve(['references', 'avi_ht'])
+            job.command(f'gcloud storage cp --no-user-output-enabled -r {avi_ht_gcs} "$BATCH_TMPDIR"')
+            avi_arg = f'--avi "$BATCH_TMPDIR/{to_path(avi_ht_gcs).name}"'
+
         # find the clinvar tables from previous stage, read in
         clinvarbitration_hts = inputs.as_dict(target=workflow.get_multicohort(), stage=GenerateNewClinvArbitration)
         job.command(
@@ -393,7 +403,7 @@ class RunHailFiltering(stage.CohortStage):
                 --output {job.output['vcf.bgz']} \\
                 --clinvar "$BATCH_TMPDIR/clinvar_decisions.ht" \\
                 --pm5 "$BATCH_TMPDIR/clinvar_decisions.pm5.ht" \\
-                --checkpoint "${{BATCH_TMPDIR}}/checkpoint.mt"
+                --checkpoint "${{BATCH_TMPDIR}}/checkpoint.mt" {avi_arg}
             """,
         )
         hail_batch.get_batch().write_output(job.output, str(expected_out).removesuffix('.vcf.bgz'))

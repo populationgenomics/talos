@@ -454,8 +454,25 @@ def annotate_category_spliceai(mt: hl.MatrixTable) -> hl.MatrixTable:
     )
 
 
+def annotate_avi_from_ht(mt: hl.MatrixTable, avi_ht: str) -> hl.MatrixTable:
+    """
+    Load up the HT containing AVI data, and apply here as annotations.
+    COLUMNS = ['chrom', 'pos', 'ref', 'alt', 'raw_score', 'phred']
+    """
+    avi_data = hl.read_table(avi_ht)
+    return mt.annotate_rows(
+        info=mt.info.annotate(
+            avi_raw=hl.or_else(avi_data[mt.row_key].raw_score, MISSING_FLOAT_LO),
+            avi_score=hl.or_else(avi_data[mt.row_key].phred, MISSING_FLOAT_LO),
+        ),
+    )
+
+
 def annotate_category_avi(mt: hl.MatrixTable) -> hl.MatrixTable:
-    """Label variants with significant AVI scores"""
+    """
+    Label variants with significant AVI scores.
+    Threshold is RunHailFiltering.avi, compared with phred-scaled score
+    """
 
     avi_threshold = config_retrieve(['RunHailFiltering', 'avi'], None)
     # skip over MTs where this annotation is absent
@@ -982,6 +999,7 @@ def cli_main():
     parser.add_argument('--clinvar', help='HT containing ClinvArbitration annotations', required=True)
     parser.add_argument('--pm5', help='HT containing clinvar PM5 annotations, optional', default=None)
     parser.add_argument('--checkpoint', help='Where/whether to checkpoint, String path', default=None)
+    parser.add_argument('--avi', help='Optional, a HT containing AVI data', default=None)
     args = parser.parse_args()
     main(
         mt_paths=args.input,
@@ -991,6 +1009,7 @@ def cli_main():
         clinvar=args.clinvar,
         pm5=args.pm5,
         checkpoint=args.checkpoint,
+        avi=args.avi,
     )
 
 
@@ -1002,6 +1021,7 @@ def main(
     clinvar: str,
     pm5: str | None = None,
     checkpoint: str | None = None,
+    avi: str | None = None,
 ):
     """
     Read MT, filter, and apply category annotation, export as a VCF
@@ -1014,6 +1034,7 @@ def main(
         clinvar (str): path to a ClinVar HT, or unspecified
         pm5 (str): path to a pm5 HT, or unspecified
         checkpoint (str): path to checkpoint data to - serves as checkpoint trigger
+        avi (str): optional path to an AVI-containing HT
     """
     logger.info(
         r"""Welcome To
@@ -1091,6 +1112,10 @@ def main(
 
     if checkpoint:
         mt = generate_a_checkpoint(mt, f'{checkpoint}_green_genes')
+
+    # annotate here with AVI data, once coarse filtering is done and checkpointed
+    if avi:
+        mt = annotate_avi_from_ht(mt=mt, avi_ht=avi)
 
     # split each gene annotation onto separate rows, filter to green genes (PanelApp ROI)
     mt = split_rows_by_gene_and_filter_to_green(mt=mt, green_genes=green_expression)
