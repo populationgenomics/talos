@@ -1,19 +1,27 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from talos import config
-from talos.hpo_flagging import HpoOntology, annotate_phenotype_matches, find_genes_in_these_results
+from talos.hpo_flagging import (
+    HpoOntology,
+    annotate_phenotype_matches,
+    find_genes_in_these_results,
+    remove_phenotype_required_variants,
+)
 from talos.models import (
     Coordinates,
     HpoTerm,
     ParticipantMeta,
     ParticipantResults,
+    ReportPanel,
     ReportVariant,
     ResultData,
     SmallVariant,
 )
 from talos.static_values import get_granular_date
+from talos.utils import get_categories_translated
 
 # All
 # ├── Phenotypic abnormality
@@ -165,3 +173,102 @@ def test_semantic_match_only_for_unmatched_terms(hpo_config, ontology):
     result, variant = one_variant_result(SEIZURE)
     annotate_phenotype_matches(result, {'ENSG1': {SEIZURE, FOCAL}}, ontology)
     assert variant.phenotype_labels == {'HP:0001250: Seizure'}
+
+
+@pytest.fixture
+def pheno_config(monkeypatch):
+    """phenotype_match set to the given category names; get_categories_translated is cached, so clear either side"""
+
+    def _set(*categories: str) -> None:
+        monkeypatch.setattr(config, '_config', {'ValidateMOI': {'phenotype_match': list(categories)}})
+        get_categories_translated.cache_clear()
+
+    yield _set
+    get_categories_translated.cache_clear()
+
+
+def pheno_variant(var_id: str, *categories: str, partners: tuple[str, ...] = (), **kwargs: Any) -> ReportVariant:
+    """a report variant with this var_link ID, these (translated) categories, and these comp-het partners"""
+    return ReportVariant(
+        sample='male',
+        var_data=SmallVariant(
+            info={'gene_id': 'ENSG1', 'var_link': var_id}, coordinates=TEST_COORDS, transcript_consequences=[]
+        ),
+        categories=dict.fromkeys(categories, get_granular_date()),
+        support_vars=set(partners),
+        **kwargs,
+    )
+
+
+def kept_after_filter(*variants: ReportVariant) -> set[str]:
+    """run the phenotype-required filter over one participant, returning var_link IDs of the variants kept"""
+    meta = ParticipantMeta(ext_id='male', family_id='family_1')
+    result = ResultData(results={'male': ParticipantResults(metadata=meta, variants=list(variants))})
+    remove_phenotype_required_variants(result)
+    return {variant.var_data.info['var_link'] for variant in result.results['male'].variants}
+
+
+@pytest.mark.parametrize('config_name', ['alphamissense', '6', 'AlphaMissense'])
+def test_pheno_required_config_aliases(pheno_config, config_name):
+    """short IDs, raw names and descriptive names in config all match the translated category on the variant"""
+    pheno_config(config_name)
+    assert kept_after_filter(pheno_variant('A', 'AlphaMissense')) == set()
+
+
+@pytest.mark.parametrize(
+    'kwargs',
+    [
+        {'phenotype_labels': {'HP:0001250: Seizure'}},
+        {'panels': ReportPanel(matched={1: 'panel'})},
+        {'panels': ReportPanel(forced={1: 'panel'})},
+    ],
+)
+def test_pheno_required_kept_when_matched(pheno_config, kwargs):
+    pheno_config('alphamissense')
+    assert kept_after_filter(pheno_variant('A', 'AlphaMissense', **kwargs)) == {'A'}
+
+
+def test_pheno_required_other_category_kept(pheno_config):
+    """a variant with any category not requiring a phenotype match is kept"""
+    pheno_config('alphamissense')
+    assert kept_after_filter(pheno_variant('A', 'AlphaMissense', 'ClinVar P/LP'), pheno_variant('B', 'SpliceAI')) == {
+        'A',
+        'B',
+    }
+
+
+def test_pheno_required_comp_het_both_pheno_only(pheno_config):
+    """two pheno-only variants don't justify each other"""
+    pheno_config('alphamissense')
+    assert (
+        kept_after_filter(
+            pheno_variant('A', 'AlphaMissense', partners=('B',)),
+            pheno_variant('B', 'AlphaMissense', partners=('A',)),
+        )
+        == set()
+    )
+
+
+def test_pheno_required_comp_het_partner_justifies(pheno_config):
+    """a pheno-only variant is kept when its comp-het partner carries a category not requiring a phenotype match"""
+    pheno_config('alphamissense')
+    assert kept_after_filter(
+        pheno_variant('A', 'AlphaMissense', partners=('B',)),
+        pheno_variant('B', 'ClinVar P/LP', partners=('A',)),
+    ) == {'A', 'B'}
+
+
+def test_pheno_required_comp_het_partner_categories_pooled(pheno_config):
+    """a partner reported several times (e.g. under different MOIs) is judged on all its categories together"""
+    pheno_config('alphamissense')
+    assert kept_after_filter(
+        pheno_variant('A', 'AlphaMissense', partners=('B',)),
+        pheno_variant('B', 'AlphaMissense', partners=('A',)),
+        pheno_variant('B', 'High Impact'),
+    ) == {'A', 'B'}
+
+
+def test_pheno_required_comp_het_partner_absent(pheno_config):
+    """a partner absent from the report (e.g. support-only) doesn't justify the pair"""
+    pheno_config('alphamissense')
+    assert kept_after_filter(pheno_variant('A', 'AlphaMissense', partners=('B',))) == set()
