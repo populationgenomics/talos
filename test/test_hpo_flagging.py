@@ -48,3 +48,46 @@ def test_remove_phenotype_required_variants():
     )
     remove_phenotype_required_variants(test_results)
     assert test_results.results['male'].variants == [pheno_matched, mixed]
+
+
+def test_remove_phenotype_required_comp_hets():
+    """
+    comp-hets where every member is phenotype-only (and unmatched) are removed
+    comp-hets with a partner carrying a non-phenotype-only category are retained
+    """
+    pm = ParticipantMeta(ext_id='male', family_id='family_1')
+    coords_a = Coordinates(chrom='1', pos=10, ref='A', alt='C')
+    coords_b = Coordinates(chrom='1', pos=20, ref='A', alt='C')
+    coords_c = Coordinates(chrom='1', pos=30, ref='A', alt='C')
+    var_a = SmallVariant(info={'gene_id': 'ENSG1'}, coordinates=coords_a, transcript_consequences=[])
+    var_b = SmallVariant(info={'gene_id': 'ENSG1'}, coordinates=coords_b, transcript_consequences=[])
+    var_c = SmallVariant(info={'gene_id': 'ENSG1'}, coordinates=coords_c, transcript_consequences=[])
+
+    # a <-> b: both phenotype-only, should both go
+    a_with_b = ReportVariant(
+        sample='male', var_data=var_a, categories={'AlphaMissense': 'd'}, support_vars={coords_b.string_format}
+    )
+    b_with_a = ReportVariant(
+        sample='male', var_data=var_b, categories={'AlphaMissense': 'd'}, support_vars={coords_a.string_format}
+    )
+    # a <-> c: c is ClinVar P/LP, so both are retained
+    a_with_c = ReportVariant(
+        sample='male', var_data=var_a, categories={'AlphaMissense': 'd'}, support_vars={coords_c.string_format}
+    )
+    c_with_a = ReportVariant(
+        sample='male', var_data=var_c, categories={'ClinVar P/LP': 'd'}, support_vars={coords_a.string_format}
+    )
+    # partner absent from the report - doesn't justify the pair
+    a_with_missing = ReportVariant(
+        sample='male', var_data=var_a, categories={'AlphaMissense': 'd'}, support_vars={'1-99-A-C'}
+    )
+    test_results = ResultData(
+        results={
+            'male': ParticipantResults(
+                metadata=pm,
+                variants=[a_with_b, b_with_a, a_with_c, c_with_a, a_with_missing],
+            ),
+        },
+    )
+    remove_phenotype_required_variants(test_results)
+    assert test_results.results['male'].variants == [a_with_c, c_with_a]

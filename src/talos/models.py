@@ -58,7 +58,7 @@ MIN_HOM = 0.85
 
 # dictionary for translating all the previous aliases for categories to their more descriptive names
 CATEGORY_TRANSLATOR: dict[str, str] = {
-    'avi': 'High AVI score',  # legacy, pre-split single AVI category
+    'avi': 'High AVI score',  # legacy
     'avihigh': 'High AVI score',
     'avilow': 'Moderate AVI score',
     '1': 'ClinVar P/LP',
