@@ -210,17 +210,18 @@ def test_filter_to_green_genes_and_split__consequence(make_a_mt):
 
 
 @pytest.mark.parametrize(
-    'one,three,four,five,six,pm5,zerostar,newgene,avi,length',
+    'one,three,four,five,six,pm5,zerostar,newgene,avihigh,avilow,length',
     [
-        (0, 0, 'missing', 0, 0, 'missing', 0, 0, 0, 0),
-        (0, 0, 'missing', 0, 0, 'missing', 0, 0, 1, 1),
-        (1, 0, 'missing', 0, 0, 'missing', 0, 0, 0, 1),
-        (0, 1, 'missing', 0, 0, 'missing', 0, 0, 0, 1),
-        (0, 0, 'present', 0, 0, 'missing', 0, 0, 0, 1),
-        (0, 0, 'missing', 0, 1, 'missing', 0, 0, 0, 1),
-        (0, 0, 'missing', 0, 0, 'present', 0, 0, 0, 1),
-        (0, 0, 'missing', 0, 0, 'missing', 1, 0, 0, 1),
-        (0, 0, 'missing', 0, 0, 'missing', 0, 1, 0, 1),
+        (0, 0, 'missing', 0, 0, 'missing', 0, 0, 0, 0, 0),
+        (0, 0, 'missing', 0, 0, 'missing', 0, 0, 1, 0, 1),
+        (0, 0, 'missing', 0, 0, 'missing', 0, 0, 0, 1, 1),
+        (1, 0, 'missing', 0, 0, 'missing', 0, 0, 0, 0, 1),
+        (0, 1, 'missing', 0, 0, 'missing', 0, 0, 0, 0, 1),
+        (0, 0, 'present', 0, 0, 'missing', 0, 0, 0, 0, 1),
+        (0, 0, 'missing', 0, 1, 'missing', 0, 0, 0, 0, 1),
+        (0, 0, 'missing', 0, 0, 'present', 0, 0, 0, 0, 1),
+        (0, 0, 'missing', 0, 0, 'missing', 1, 0, 0, 0, 1),
+        (0, 0, 'missing', 0, 0, 'missing', 0, 1, 0, 0, 1),
     ],
 )
 def test_filter_to_classified(
@@ -232,7 +233,8 @@ def test_filter_to_classified(
     pm5: str,
     zerostar: int,
     newgene: int,
-    avi: int,
+    avihigh: int,
+    avilow: int,
     length: int,
     make_a_mt: hl.MatrixTable,  # via a pytest fixture
 ):
@@ -249,7 +251,8 @@ def test_filter_to_classified(
             categorydetailspm5=pm5,
             categorybooleanclinvar0star=zerostar,
             categorybooleanclinvar0starnewgene=newgene,
-            categorybooleanavi=avi,
+            categorybooleanavihigh=avihigh,
+            categorybooleanavilow=avilow,
         ),
     )
     matrix = filter_to_categorised(anno_matrix)
@@ -332,22 +335,25 @@ def test_annotate_clinvar_0star_category(rating, stars, expected_flag, tmp_path,
 
 
 @pytest.mark.parametrize(
-    'avi,expected',
+    'avi,high,low',
     [
-        (0.0, 0),
-        (0.74, 0),
-        (0.75, 1),
-        (0.99, 1),
-        (99.9, 1),
+        (0.0, 0, 0),
+        (9.99, 0, 0),
+        (10.0, 0, 1),
+        (15.0, 0, 1),
+        (19.99, 0, 1),
+        (20.0, 1, 0),
+        (99.9, 1, 0),
     ],
 )
-def test_annotate_avi_category(avi, expected, make_a_mt):
-    """Verify categorybooleanavi works correctly."""
+def test_annotate_avi_category(avi, high, low, make_a_mt):
+    """Verify categorybooleanavihigh/avilow split on the two thresholds, and are mutually exclusive."""
 
     anno_matrix = make_a_mt.annotate_rows(info=make_a_mt.info.annotate(avi_score=avi))
 
     anno_matrix = annotate_category_avi(anno_matrix)
-    assert anno_matrix.info.categorybooleanavi.collect() == [expected]
+    assert anno_matrix.info.categorybooleanavihigh.collect() == [high]
+    assert anno_matrix.info.categorybooleanavilow.collect() == [low]
 
 
 @pytest.mark.parametrize(

@@ -470,23 +470,39 @@ def annotate_avi_from_ht(mt: hl.MatrixTable, avi_ht: str) -> hl.MatrixTable:
 
 def annotate_category_avi(mt: hl.MatrixTable) -> hl.MatrixTable:
     """
-    Label variants with significant AVI scores.
-    Threshold is RunHailFiltering.avi, compared with phred-scaled score
+    Label variants with significant AVI scores, split into two mutually exclusive sub-categories.
+    Thresholds are compared with the phred-scaled score:
+        - avihigh: score >= RunHailFiltering.avi_high_threshold
+        - avilow:  RunHailFiltering.avi_moderate_threshold <= score < RunHailFiltering.avi_high_threshold
     """
 
-    avi_threshold = config_retrieve(['RunHailFiltering', 'avi'], None)
+    # retrieve thresholds from config
+    avi_high_threshold = config_retrieve(['RunHailFiltering', 'avi_high_threshold'], None)
+    avi_moderate_threshold = config_retrieve(['RunHailFiltering', 'avi_moderate_threshold'], None)
+
+    if (avi_high_threshold is not None) and (avi_moderate_threshold is not None):
+        assert avi_moderate_threshold < avi_high_threshold, (
+            f'AVI moderate threshold ({avi_moderate_threshold}) must be lower than high ({avi_high_threshold})'
+        )
+
     # skip over MTs where this annotation is absent
-    if ('avi_score' not in mt.info) or (avi_threshold is None):
+    if ('avi_score' not in mt.info) or (avi_high_threshold is None) or (avi_moderate_threshold is None):
         return mt.annotate_rows(
             info=mt.info.annotate(
-                categorybooleanavi=MISSING_INT,
+                categorybooleanavihigh=MISSING_INT,
+                categorybooleanavilow=MISSING_INT,
             ),
         )
 
     return mt.annotate_rows(
         info=mt.info.annotate(
-            categorybooleanavi=hl.if_else(
-                mt.info.avi_score >= avi_threshold,
+            categorybooleanavihigh=hl.if_else(
+                mt.info.avi_score >= avi_high_threshold,
+                ONE_INT,
+                MISSING_INT,
+            ),
+            categorybooleanavilow=hl.if_else(
+                (mt.info.avi_score >= avi_moderate_threshold) & (mt.info.avi_score < avi_high_threshold),
                 ONE_INT,
                 MISSING_INT,
             ),
@@ -736,7 +752,8 @@ def filter_to_categorised(mt: hl.MatrixTable) -> hl.MatrixTable:
         | (mt.info.categorybooleanalphamissense == 1)
         | (mt.info.categorybooleanhighimpact == 1)
         | (mt.info.categorybooleanspliceai == 1)
-        | (mt.info.categorybooleanavi == 1)
+        | (mt.info.categorybooleanavihigh == 1)
+        | (mt.info.categorybooleanavilow == 1)
         | (mt.info.categorysampledenovo != MISSING_STRING)
         | (mt.info.categorydetailspm5 != MISSING_STRING)
     )

@@ -130,6 +130,10 @@ am_pathogenicity = 0.564
 minimum_depth = 10
 heteroplasmy_min = 0.2
 
+# only used when AVI annotations are available
+avi_high_threshold = 20
+avi_moderate_threshold = 10
+
 [RunHailFiltering.de_novo]
 min_child_ab = 0.2
 min_depth = 5
