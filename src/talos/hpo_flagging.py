@@ -17,7 +17,7 @@ from semsimian import Semsimian
 from talos.config import config_retrieve
 from talos.models import PanelApp, ResultData
 from talos.static_values import get_granular_date
-from talos.utils import get_symbol_to_ensg_mapping, read_json_from_path
+from talos.utils import get_categories_translated, get_symbol_to_ensg_mapping, read_json_from_path
 
 _SEMSIM_CLIENT: Semsimian | None = None
 
@@ -150,7 +150,9 @@ def remove_phenotype_required_variants(result_object: ResultData):
     """
 
     # for these categories, require a phenotype-gene match
-    cats_require_pheno_match = config_retrieve(['ValidateMOI', 'phenotype_match'], [])
+    # variant.categories are keyed on the translated long-form names (e.g. 'Moderate AVI score'), so the config values
+    # (e.g. 'avilow') need to be translated before comparison
+    cats_require_pheno_match = get_categories_translated('phenotype_match')
 
     for participant in result_object.results.values():
         kept_variants = []
