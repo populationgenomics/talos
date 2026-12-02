@@ -536,7 +536,7 @@ def filter_by_consequence(mt: hl.MatrixTable) -> hl.MatrixTable:
     return filtered_mt.filter_rows(
         (hl.len(filtered_mt.transcript_consequences) == 0) &
         (filtered_mt.info.clinvar_talos == 0) &
-        (filtered_mt.info.avihigh == 0),
+        (filtered_mt.info.categorybooleanavihigh == 0),
         keep=False,
     )
 
