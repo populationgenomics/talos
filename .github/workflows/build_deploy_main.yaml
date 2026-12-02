@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - dev
+      - include-avi-scores
 
 permissions:
   id-token: write
@@ -66,7 +67,7 @@ jobs:
       DOCKER_BUILDKIT: 1
       BUILDKIT_PROGRESS: plain
       CLOUDSDK_CORE_DISABLE_PROMPTS: 1
-      TAG: ${{ needs.get_next_version.outputs.next_version }}${{ github.ref == 'refs/heads/dev' && '_dev' || '' }}
+      TAG: ${{ needs.get_next_version.outputs.next_version }}${{ github.ref != 'refs/heads/main' && '_dev' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
