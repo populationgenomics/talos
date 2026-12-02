@@ -1,4 +1,5 @@
 process CreateTalosHTML {
+    tag "${cohort}"
     container params.container
     publishDir { report_dir }, mode: 'copy'
 

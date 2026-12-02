@@ -1,4 +1,5 @@
 process RunSvFiltering {
+    tag "${cohort}"
     container params.container
     publishDir { analysis_dir }, mode: 'copy'
 

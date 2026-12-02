@@ -1,4 +1,5 @@
 process ValidateMOI {
+    tag "${cohort}"
     container params.container
 
     input:

@@ -1,4 +1,5 @@
 process AnnotateShard {
+    tag "${cohort}:${full_bcf.simpleName}"
     container params.container
     publishDir { annotated_dir }, mode: 'copy'
 

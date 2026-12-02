@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Changed
 
+  * Every per-cohort process is tagged with its cohort name, and per-shard processes with the cohort and shard (`<cohort>:<shard>`), so the Nextflow console, trace and reports show which cohort and shard each task belongs to
   * Outputs are published with process `publishDir` instead of workflow outputs (the `output {}` block), so each cohort can be given its own output location. The entrypoint decides each cohort's annotated and analysis directories and passes them down to the processes that publish. The output layout is unchanged
   * `main.nf` takes its output root from the required `--outdir` param. `-output-dir` / `outputDir` is no longer read
   * `preparation.nf` publishes each newly generated resource directly to `params.processed_annotations`, and no longer needs an output directory

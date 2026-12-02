@@ -4,6 +4,7 @@
 // so shards left behind by earlier runs (e.g. a different vcf_split_n) can never leak in.
 // native (exec) process - runs on the head node, no container required
 process WriteShardManifest {
+    tag "${cohort}"
     publishDir { annotated_dir }, mode: 'copy'
 
     input:

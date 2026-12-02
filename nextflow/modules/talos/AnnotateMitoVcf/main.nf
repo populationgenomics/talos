@@ -1,4 +1,5 @@
 process AnnotateMitoVcf {
+    tag "${cohort}"
     container params.container
 
     input:
