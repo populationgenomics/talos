@@ -215,19 +215,17 @@ def test_alphamissense_assignment(am_pathogenicity, classified):
 @pytest.mark.parametrize(
     'avi,expected',
     [
-        (0.0, 0),
-        (0.74, 0),
-        (0.75, 1),
-        (0.99, 1),
-        (99.9, 1),
+        (None, (0, 0)),
+        (0.0, (0, 0)),
+        (9.99, (0, 0)),
+        (10.0, (1, 0)),
+        (19.99, (1, 0)),
+        (20.0, (0, 1)),
+        (99.9, (0, 1)),
     ],
 )
 def test_annotate_avi_category(avi, expected):
-    assert category_avi(avi, threshold=0.75) == expected
-
-
-def test_avi_category_without_threshold():
-    assert category_avi(99.9, threshold=None) == 0
+    assert category_avi(avi, low=10.0, high=20.0) == expected
 
 
 @pytest.mark.parametrize(
@@ -282,7 +280,8 @@ UNCATEGORISED = {
     'categorydetailspm5': 'missing',
     'categorybooleanclinvar0star': 0,
     'categorybooleanclinvar0starnewgene': 0,
-    'categorybooleanavi': 0,
+    'categorybooleanavilow': 0,
+    'categorybooleanavihigh': 0,
 }
 
 
@@ -290,7 +289,8 @@ UNCATEGORISED = {
     'overrides,expected',
     [
         ({}, False),
-        ({'categorybooleanavi': 1}, True),
+        ({'categorybooleanavilow': 1}, True),
+        ({'categorybooleanavihigh': 1}, True),
         ({'categorybooleanclinvarplp': 1}, True),
         ({'categorybooleanhighimpact': 1}, True),
         ({'categorysampledenovo': 'present'}, True),
