@@ -1,4 +1,5 @@
 process StartupChecks {
+    tag "${cohort}"
     container params.container
 
     // check the config, pedigree, and the input contract of one annotated shard. Every shard is

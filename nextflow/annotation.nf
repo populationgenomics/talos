@@ -9,6 +9,7 @@ It requires a single VCF, which can be single- or multi-sample. This is then ann
 The specific annotations are:
 
 - gnomAD v4.1 frequencies and alphamissense annotations, applied using echtvar
+- optionally, AlphaGenome AVI SNV scores (avi_raw, avi_phred), also echtvar, if params.avi_snv_echtvar exists
 - Transcript consequences, using bcftools csq
 
 Both run on a sites-only copy of each normalised shard (all samples dropped), and the resulting INFO
@@ -75,6 +76,12 @@ workflow ANNOTATION {
 
     // Pre-formatted, this must be downloaded from Zenodo using the large_files/gather_files.sh script
     ch_gnomad_zip = channel.fromPath(params.gnomad_zip, checkIfExists: true).first()
+
+    // Optional, built by preparation.nf from params.avi_snv. Absent, [] stages nothing and AnnotateShard skips it.
+    // Cohorts already annotated are reused as they are - delete their annotated directory to add the AVI scores
+    ch_avi_zip = (params.avi_snv_echtvar && file(params.avi_snv_echtvar).exists())
+        ? channel.value(file(params.avi_snv_echtvar))
+        : channel.value([])
 
     // skip annotation entirely for cohorts whose shard manifest already exists - reuse the
     // published shards instead. Annotation is expensive and its inputs stable; delete the
@@ -174,6 +181,7 @@ workflow ANNOTATION {
         NormaliseVcf.out.combine(ch_annotated_dirs, by: 0),
         ch_gnomad_zip,
         ch_alphamissense_zip,
+        ch_avi_zip,
         ch_gff,
         ch_ref_genome,
     )

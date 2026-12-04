@@ -1,4 +1,5 @@
 process MakeScatterRegions {
+    tag "${cohort}"
     container params.container
 
     // derive scatter regions from the VCF index alone - bcftools index -s reads contig, length

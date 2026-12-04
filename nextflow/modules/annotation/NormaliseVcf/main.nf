@@ -1,4 +1,5 @@
 process NormaliseVcf {
+    tag "${cohort}:${region == 'all' ? vcf.simpleName : region}"
     container params.container
 
     // normalise one scatter region of the cohort VCF - this is where the scatter actually happens,

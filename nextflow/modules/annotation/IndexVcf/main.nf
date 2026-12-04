@@ -1,4 +1,5 @@
 process IndexVcf {
+    tag "${cohort}"
     container params.container
 
     // single-VCF inputs may arrive without a .tbi; region scatter needs one. Only the index is

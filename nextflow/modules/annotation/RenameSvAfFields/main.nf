@@ -1,4 +1,5 @@
 process RenameSvAfFields {
+    tag "${cohort}"
     container params.container
     publishDir { annotated_dir }, mode: 'copy'
 

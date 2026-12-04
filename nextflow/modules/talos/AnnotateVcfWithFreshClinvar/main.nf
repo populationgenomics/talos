@@ -1,4 +1,5 @@
 process AnnotateVcfWithFreshClinvar {
+    tag "${cohort}:${vcf.simpleName}"
     container params.container
 
     // apply this run's ClinVar decisions to one annotated shard. This is deliberately the last

@@ -46,6 +46,8 @@ from talos.vcf_streaming import (
 )
 
 ADDITIONAL_CSQ_DEFAULT = ['missense', 'inframe_deletion', 'inframe_insertion']
+# AlphaGenome AVI PHRED score, written by echtvar during annotation (echtvar/alphagenome_avi.json)
+AVI_FIELD = 'avi_phred'
 CRITICAL_CSQ_DEFAULT = [
     'frameshift',
     'splice_acceptor',
@@ -105,7 +107,8 @@ NEW_INFO_HEADERS = [
     {'ID': 'categorybooleanalphamissense', 'Number': '1', 'Type': 'Integer', 'Description': 'AlphaMissense P/LP'},
     {'ID': 'categorybooleanhighimpact', 'Number': '1', 'Type': 'Integer', 'Description': 'Critical consequence'},
     {'ID': 'categorybooleanspliceai', 'Number': '1', 'Type': 'Integer', 'Description': 'Significant SpliceAI score'},
-    {'ID': 'categorybooleanavi', 'Number': '1', 'Type': 'Integer', 'Description': 'Significant AVI score'},
+    {'ID': 'categorybooleanavihigh', 'Number': '1', 'Type': 'Integer', 'Description': 'AVI PHRED >= avi_high'},
+    {'ID': 'categorybooleanavilow', 'Number': '1', 'Type': 'Integer', 'Description': 'avi_low <= AVI PHRED < avi_high'},
     {'ID': 'categorysampledenovo', 'Number': '1', 'Type': 'String', 'Description': 'Samples with a de novo call'},
     {'ID': 'categorydetailspm5', 'Number': '1', 'Type': 'String', 'Description': 'ClinVar alleles at this codon'},
     {'ID': 'gnomad_AC', 'Number': '1', 'Type': 'Integer', 'Description': 'gnomAD joint AC'},
@@ -169,7 +172,8 @@ class StreamingContext:
     af_semi_rare: float
     am_threshold: float
     spliceai_threshold: float
-    avi_threshold: float | None
+    avi_low: float
+    avi_high: float
     min_ac_to_filter: int
     af_threshold: float
     critical_csqs: set[str]
@@ -365,9 +369,14 @@ def category_spliceai(delta_score: float | None, threshold: float) -> int:
     return int(delta_score is not None and delta_score >= threshold)
 
 
-def category_avi(avi_score: float | None, threshold: float | None) -> int:
-    """Significant AVI score - only ever set in deployments carrying the annotation."""
-    return int(threshold is not None and avi_score is not None and avi_score >= threshold)
+def category_avi(avi_phred: float | None, low: float, high: float) -> tuple[int, int]:
+    """
+    AVI PHRED score banded as (avilow, avihigh): low <= score < high is avilow, score >= high is avihigh.
+    Only ever set in deployments carrying the annotation.
+    """
+    if avi_phred is None:
+        return 0, 0
+    return int(low <= avi_phred < high), int(avi_phred >= high)
 
 
 def pm5_matches(is_snv: bool, consequences: list[dict], pm5: dict[str, str] | None) -> str:
@@ -577,7 +586,7 @@ def write_gene_rows(
     spliceai_flag = (
         category_spliceai(variant.INFO.get('splice_ai_delta'), ctx.spliceai_threshold) if ctx.has_spliceai else 0
     )
-    avi_flag = category_avi(variant.INFO.get('avi_score'), ctx.avi_threshold) if ctx.has_avi else 0
+    avi_low, avi_high = category_avi(variant.INFO.get(AVI_FIELD), ctx.avi_low, ctx.avi_high) if ctx.has_avi else (0, 0)
 
     # the trio test result is identical for every gene - compute at most once
     denovo_cache: list[str] | None = None
@@ -589,7 +598,8 @@ def write_gene_rows(
         categories['categorybooleanalphamissense'] = category_alphamissense(gene_csqs, ctx.am_threshold)
         categories['categorybooleanhighimpact'] = category_high_impact(gene_csqs, ctx.critical_csqs)
         categories['categorybooleanspliceai'] = spliceai_flag
-        categories['categorybooleanavi'] = avi_flag
+        categories['categorybooleanavilow'] = avi_low
+        categories['categorybooleanavihigh'] = avi_high
         categories['categorydetailspm5'] = pm5_matches(is_snv, gene_csqs, ctx.pm5)
 
         # only rows with a relevant consequence (or a ClinVar Pathogenic rating) are trio-tested
@@ -778,14 +788,15 @@ def main(
         af_semi_rare=config_retrieve(['RunSmallFiltering', 'af_semi_rare'], 0.01),
         am_threshold=config_retrieve(['RunSmallFiltering', 'am_pathogenicity'], 0.564),
         spliceai_threshold=config_retrieve(['RunSmallFiltering', 'spliceai'], 0.5),
-        avi_threshold=config_retrieve(['RunSmallFiltering', 'avi'], None),
+        avi_low=config_retrieve(['RunSmallFiltering', 'avi_low'], 10.0),
+        avi_high=config_retrieve(['RunSmallFiltering', 'avi_high'], 20.0),
         min_ac_to_filter=config_retrieve(['RunSmallFiltering', 'min_ac_to_filter'], 5),
         af_threshold=config_retrieve(['RunSmallFiltering', 'af_threshold'], 0.01),
         critical_csqs=critical_csqs,
         dn_relevant_csqs=critical_csqs | additional_csqs,
         derive_af=derive_af,
         has_spliceai=header_has_field(reader, 'splice_ai_delta'),
-        has_avi=header_has_field(reader, 'avi_score'),
+        has_avi=header_has_field(reader, AVI_FIELD),
     )
 
     for variant in reader:
