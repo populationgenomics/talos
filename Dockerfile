@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gnupg \
         libbz2-1.0 \
         libcurl4 \
+        libdeflate0 \
         liblzma5 \
         procps \
         wget \
@@ -34,6 +35,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
         gcc \
         libbz2-dev \
         libcurl4-openssl-dev \
+        libdeflate-dev \
         liblzma-dev \
         libssl-dev \
         make \
@@ -42,7 +44,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
     wget https://github.com/samtools/bcftools/releases/download/${BCFTOOLS_VERSION}/bcftools-${BCFTOOLS_VERSION}.tar.bz2 && \
     tar -xf bcftools-${BCFTOOLS_VERSION}.tar.bz2 && \
     cd bcftools-${BCFTOOLS_VERSION} && \
-    ./configure --enable-libcurl --enable-s3 --enable-gcs && \
+    ./configure --enable-libcurl --enable-s3 --enable-gcs --with-libdeflate --enable-bz2 --enable-lzma && \
     make && \
     strip bcftools plugins/*.so && \
     make DESTDIR=/bcftools_install install && \
@@ -58,7 +60,7 @@ COPY --from=compiler /bcftools_install/usr/local/libexec/bcftools/* /usr/local/l
 ARG ECHTVAR_VERSION=v0.2.4
 ENV VERSION=13.0.0
 
-RUN wget -q -O /bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar-v0.2.4-x86_64-unknown-linux-musl" && \
+RUN wget -q -O /bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar-${ECHTVAR_VERSION}-x86_64-unknown-linux-musl" && \
     chmod +x /bin/echtvar
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /uvx /bin/
