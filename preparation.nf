@@ -11,6 +11,7 @@ The data prepared in this workflow is:
   a JSON codon map for PM5, and the same "all decisions" VCF encoded as an echtvar zip
 - Mane data, downloaded and reformatted
 - BED file representing ROI for all Ensembl genes
+- Optional: AlphaGenome AVI SNV scores, encoded for echtvar (only if params.avi_snv is present)
 
 Every step is skipped if its product already exists. Each process publishes what it makes straight to
 params.processed_annotations with publishDir - see docs/adr/0001.
@@ -18,6 +19,7 @@ params.processed_annotations with publishDir - see docs/adr/0001.
 
 nextflow.enable.dsl=2
 
+include { AVI_ECHTVAR } from './nextflow/avi_echtvar'
 include { AnnotateClinvarWithBcftools } from './nextflow/modules/prep/AnnotateClinvarWithBcftools/main'
 include { CreateRoiFromGff3 } from './nextflow/modules/prep/CreateRoiFromGff3/main'
 include { DownloadClinVarFiles } from './nextflow/modules/prep/DownloadClinVarFiles/main'
@@ -47,6 +49,27 @@ workflow {
     }
     if (!file(params.mitotip_zip).exists()) {
         EncodeMitotip(channel.fromPath(params.mitotip_tsv, checkIfExists: true))
+    }
+
+    // optional: AlphaGenome AVI SNV scores, encoded for echtvar. Built once, from the source zip if it's present,
+    // and published to params.avi_snv_echtvar. Annotation adds the scores whenever that archive exists
+    if (params.avi_snv_echtvar && !file(params.avi_snv_echtvar).exists()) {
+        if (params.avi_snv && file(params.avi_snv).exists()) {
+            def avi_echtvar = file(params.avi_snv_echtvar)
+            if (avi_echtvar.extension != 'zip') {
+                error("params.avi_snv_echtvar must end in .zip, not ${params.avi_snv_echtvar}")
+            }
+            def ref_fai = file("${params.ref_genome}.fai")
+            AVI_ECHTVAR(
+                file(params.avi_snv, checkIfExists: true),
+                file(params.ref_genome, checkIfExists: true),
+                ref_fai.exists() ? ref_fai : [],
+                avi_echtvar.parent,
+                avi_echtvar.baseName,
+            )
+        } else {
+            println "No AlphaGenome AVI SNV scores at params.avi_snv (${params.avi_snv}), skipping the AVI echtvar archive"
+        }
     }
 
     // does this month's clinvarbitration data exist?

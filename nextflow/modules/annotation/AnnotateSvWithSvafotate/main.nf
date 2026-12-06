@@ -1,4 +1,5 @@
 process AnnotateSvWithSvafotate {
+    tag "${cohort}"
     container params.container
 
     input:

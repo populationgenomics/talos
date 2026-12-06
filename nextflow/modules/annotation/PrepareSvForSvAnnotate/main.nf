@@ -1,4 +1,5 @@
 process PrepareSvForSvAnnotate {
+    tag "${cohort}"
     container params.container
 
     input:

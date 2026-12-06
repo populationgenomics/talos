@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 
+  * Optional AlphaGenome AVI SNV scores. If `params.avi_snv` (DeepMind's AVI SNV zip) exists and `params.avi_snv_echtvar` doesn't, `preparation.nf` encodes the scores for echtvar, one contig at a time in parallel, and merges the contigs into one archive at `params.avi_snv_echtvar` (`AVI_ECHTVAR`, `nextflow/avi_echtvar.nf`; scripts in `src/talos/avi/`). Annotation adds `avi_raw` and `avi_phred` whenever that archive exists. Cohorts already annotated are reused unchanged, so delete their annotated directory to add the scores
+  * Two AVI categories on `avi_phred`: `avilow` (`avi_low <= x < avi_high`, default 10) and `avihigh` (`x >= avi_high`, default 20), thresholds in `RunSmallFiltering`. The example config lists both in `phenotype_match` and `support_categories`
   * Optional `sv_annotated` input TSV column: an already annotated SV VCF (e.g. GATK-SV output) which bypasses SV annotation and goes straight to SV filtering. Setting both `sv` and `sv_annotated` on one row is an error
   * Small-variant and `sv` VCFs are subset to the pedigree's samples during annotation, dropping variants no pedigree sample carries, so a dataset-wide callset is annotated and stored at cohort size. VCFs already matching the pedigree are unchanged. Pedigree samples missing from a VCF are a warning, no shared samples an error. See `docs/Pedigree.md`
   * `params.recalculate_ac_af_an` (default `true`). Set `false` to keep the INFO/AC, AF and AN already in the input VCF, e.g. from a larger callset, instead of recalculating them from the cohort's genotypes. Pedigree subsetting then leaves them alone too
@@ -33,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Changed
 
+  * Every per-cohort process is tagged with its cohort name, and per-shard processes with the cohort and shard (`<cohort>:<shard>`), so the Nextflow console, trace and reports show which cohort and shard each task belongs to
   * Outputs are published with process `publishDir` instead of workflow outputs (the `output {}` block), so each cohort can be given its own output location. The entrypoint decides each cohort's annotated and analysis directories and passes them down to the processes that publish. The output layout is unchanged
   * `main.nf` takes its output root from the required `--outdir` param. `-output-dir` / `outputDir` is no longer read
   * `preparation.nf` publishes each newly generated resource directly to `params.processed_annotations`, and no longer needs an output directory
