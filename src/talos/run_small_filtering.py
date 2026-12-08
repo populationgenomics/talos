@@ -584,7 +584,9 @@ def write_gene_rows(
 
     # variant-level categories, shared by every gene row
     spliceai_flag = (
-        category_spliceai(variant.INFO.get('spliceai2_summary_score'), ctx.spliceai_threshold) if ctx.has_spliceai else 0
+        category_spliceai(variant.INFO.get('spliceai2_summary_score'), ctx.spliceai_threshold)
+        if ctx.has_spliceai
+        else 0
     )
     avi_low, avi_high = category_avi(variant.INFO.get(AVI_FIELD), ctx.avi_low, ctx.avi_high) if ctx.has_avi else (0, 0)
 
