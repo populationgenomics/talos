@@ -1,0 +1,37 @@
+[
+  {
+    "field": "spliceai2_summary_score",
+    "alias": "spliceai2_summary_score",
+    "multiplier": 100,
+    "zigzag": true,
+    "missing_value": 2139095041
+  },
+  {
+    "field": "donor_gain",
+    "alias": "donor_gain",
+    "multiplier": 100,
+    "zigzag": true,
+    "missing_value": 2139095041
+  },
+  {
+    "field": "donor_loss",
+    "alias": "donor_loss",
+    "multiplier": 100,
+    "zigzag": true,
+    "missing_value": 2139095041
+  },
+  {
+    "field": "acceptor_gain",
+    "alias": "acceptor_gain",
+    "multiplier": 100,
+    "zigzag": true,
+    "missing_value": 2139095041
+  },
+  {
+    "field": "acceptor_loss",
+    "alias": "acceptor_loss",
+    "multiplier": 100,
+    "zigzag": true,
+    "missing_value": 2139095041
+  }
+]

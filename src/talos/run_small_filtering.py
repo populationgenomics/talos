@@ -366,7 +366,7 @@ def category_high_impact(consequences: list[dict], critical_csqs: set[str]) -> i
 
 def category_spliceai(delta_score: float | None, threshold: float) -> int:
     """Significant SpliceAI delta score - only ever set in deployments carrying the annotation."""
-    return int(delta_score is not None and delta_score >= threshold)
+    return int(delta_score is not None and abs(delta_score) >= threshold)
 
 
 def category_avi(avi_phred: float | None, low: float, high: float) -> tuple[int, int]:
@@ -584,7 +584,7 @@ def write_gene_rows(
 
     # variant-level categories, shared by every gene row
     spliceai_flag = (
-        category_spliceai(variant.INFO.get('splice_ai_delta'), ctx.spliceai_threshold) if ctx.has_spliceai else 0
+        category_spliceai(variant.INFO.get('spliceai2_summary_score'), ctx.spliceai_threshold) if ctx.has_spliceai else 0
     )
     avi_low, avi_high = category_avi(variant.INFO.get(AVI_FIELD), ctx.avi_low, ctx.avi_high) if ctx.has_avi else (0, 0)
 
@@ -795,7 +795,7 @@ def main(
         critical_csqs=critical_csqs,
         dn_relevant_csqs=critical_csqs | additional_csqs,
         derive_af=derive_af,
-        has_spliceai=header_has_field(reader, 'splice_ai_delta'),
+        has_spliceai=header_has_field(reader, 'spliceai2_summary_score'),
         has_avi=header_has_field(reader, AVI_FIELD),
     )
 

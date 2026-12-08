@@ -568,17 +568,14 @@
                 if (variantData.info.avi_phred !== undefined && variantData.info.avi_phred !== null && variantData.info.avi_phred !== 'missing') {
                     html += 'AG AVI (PHRED): ' + parseFloat(variantData.info.avi_phred).toFixed(2) + '<br>';
                 }
-                if (variantData.info.splice_ai_delta) {
+                if (variantData.info.spliceai2_summary_score) {
                     var variantRef = {
                         chrom: rowData.variantCoords.split(':')[0],
                         pos: rowData.variantCoords.split(':')[1],
                         ref: variantData.coordinates ? variantData.coordinates.ref : '',
                         alt: variantData.coordinates ? variantData.coordinates.alt : ''
                     };
-                    html += 'SpliceAI: <a href="' + spliceAiUrl(variantRef) + '" target="_blank">' + parseFloat(variantData.info.splice_ai_delta).toFixed(2) + '</a>';
-                    if (variantData.info.splice_ai_csq && !['missing', 'No_consequence'].includes(variantData.info.splice_ai_csq)) {
-                        html += ' (' + escapeHtml(variantData.info.splice_ai_csq) + ')';
-                    }
+                    html += 'SpliceAI: <a href="' + spliceAiUrl(variantRef) + '" target="_blank">' + parseFloat(variantData.info.spliceai2_summary_score).toFixed(2) + '</a>';
                 }
                 html += '</dd>';
 
