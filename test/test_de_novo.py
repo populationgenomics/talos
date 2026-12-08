@@ -19,7 +19,10 @@ from talos.run_hail_filtering import annotate_category_de_novo
 def test_dn_working(clinvar_talos, consequence, biotype, result, make_a_de_novo_mt, pedigree_path):
     """check that the de novo annotation works"""
     dn_matrix = make_a_de_novo_mt.annotate_rows(
-        info=make_a_de_novo_mt.info.annotate(clinvar_talos=clinvar_talos),
+        info=make_a_de_novo_mt.info.annotate(
+            clinvar_talos=clinvar_talos,
+            categorybooleanavihigh=0,
+        ),
         transcript_consequences=hl.array(
             [
                 hl.Struct(consequence=consequence, biotype=biotype),
@@ -34,7 +37,10 @@ def test_dn_working(clinvar_talos, consequence, biotype, result, make_a_de_novo_
 def test_dn_bch_one(make_a_bch_de_novo_mt, pedigree_path):
     """check that the de novo annotation works"""
     dn_matrix = make_a_bch_de_novo_mt.annotate_rows(
-        info=make_a_bch_de_novo_mt.info.annotate(clinvar_talos=1),
+        info=make_a_bch_de_novo_mt.info.annotate(
+            clinvar_talos=1,
+            categorybooleanavihigh=1,
+        ),
         transcript_consequences=hl.array(
             [
                 hl.Struct(consequence='frameshift', biotype='protein_coding'),
