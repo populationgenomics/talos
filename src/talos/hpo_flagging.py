@@ -5,11 +5,13 @@ For each reportable result, identify if the variant is a strong phenotype match 
 Only terms within HPO's Phenotypic abnormality subtree take part in matching - modes of inheritance, onset and other
 clinical modifiers say nothing about whether a gene fits a participant.
 
-A list of categories in config is used to determine which variants are required to have a phenotype match
-Variants where all categories are on that list will be removed unless any of these are satisfied:
+ValidateMOI.phenotype_match lists categories which only count with a phenotype match. A variant has a phenotype match
+if any of these are satisfied:
 - variant gene is on a forced panel
 - variant gene is on a phenotype match panel
 - variant gene is phenotype matched to the family
+Variants without one lose those categories, and are removed if what's left no longer justifies reporting them - see
+remove_phenotype_required_variants
 """
 
 from argparse import ArgumentParser
@@ -20,7 +22,7 @@ from loguru import logger
 from obonet import read_obo
 
 from talos.config import config_retrieve
-from talos.models import PanelApp, ResultData
+from talos.models import PanelApp, ReportVariant, ResultData
 from talos.static_values import get_granular_date
 from talos.utils import get_categories_translated, get_symbol_to_ensg_mapping, read_json_from_path
 
@@ -226,46 +228,79 @@ def annotate_phenotype_matches(result_object: ResultData, gen_phen: dict[str, se
                 variant.date_of_phenotype_match = get_granular_date()
 
 
+def var_id(variant: ReportVariant) -> str:
+    """the ID a variant is referred to by in its comp-het partners' support_vars"""
+    return variant.var_data.info.get('var_link', variant.var_data.coordinates.string_format)  # type: ignore[return-value]
+
+
 def remove_phenotype_required_variants(result_object: ResultData):
     """
-    remove any variants where a phenotype match is required but not found
+    strip phenotype_match categories from variants without a phenotype match, then remove variants which no longer
+    hold up. A variant has a phenotype match if it has a phenotype label, or its gene is on a matched or forced panel
+
+    1. an unmatched variant loses every phenotype_match category, and is removed if none are left
+    2. a solo call (no support_vars) which lost categories is removed unless one it still has isn't a
+       support_category - ValidateMOI never reports a solo call on support categories alone. Solo calls untouched by
+       step 1 keep ValidateMOI's verdict (Mitochondrial accepts support-only calls)
+    3. a comp-het call keeps only partners which survived step 1, where the pair still has a category which isn't
+       a support_category, and is removed if no partner is left. A partner which was never in the report has no
+       categories of its own here, so the call is kept only if its own categories aren't all support
 
     Args:
-        result_object ():
+        result_object (ResultData):
     """
 
-    # for these categories, require a phenotype-gene match
-    cats_require_pheno_match = get_categories_translated('phenotype_match')
+    pheno_categories = get_categories_translated('phenotype_match')
+    support_categories = get_categories_translated('support_categories')
 
-    def pheno_only(categories: set[str] | dict[str, str]) -> bool:
-        return all(cat in cats_require_pheno_match for cat in categories)
+    def has_full_category(categories: set[str] | dict[str, str]) -> bool:
+        return any(cat not in support_categories for cat in categories)
 
     for participant in result_object.results.values():
-        # map each variant ID (as used in support_vars) to all categories it has across this participant's report
+        ids_in_report = {var_id(variant) for variant in participant.variants}
+
+        # step 1: unmatched variants lose their phenotype_match categories, and are removed if that leaves none
+        stripped: set[int] = set()
+        surviving = []
+        for variant in participant.variants:
+            if not (variant.phenotype_labels or variant.panels.matched or variant.panels.forced):
+                kept_categories = {cat: date for cat, date in variant.categories.items() if cat not in pheno_categories}
+                if len(kept_categories) < len(variant.categories):
+                    stripped.add(id(variant))
+                    variant.categories = kept_categories
+            if variant.categories:
+                surviving.append(variant)
+
+        # each variant ID's categories across all its surviving entries (e.g. reported under several MOIs)
         categories_by_var: dict[str, set[str]] = defaultdict(set)
-        for variant in participant.variants:
-            var_id = variant.var_data.info.get('var_link', variant.var_data.coordinates.string_format)
-            categories_by_var[var_id].update(variant.categories)
+        for variant in surviving:
+            categories_by_var[var_id(variant)].update(variant.categories)
 
+        # steps 2 & 3: keep calls which still have a non-support category, alone or alongside a partner
         kept_variants = []
-        for variant in participant.variants:
-            # boolean for whether this variant was phenotype matched
-            matched_variant = bool(variant.phenotype_labels or variant.panels.matched or variant.panels.forced)
+        for variant in surviving:
+            own_full = has_full_category(variant.categories)
 
-            # a comp-het is independently justified if any partner has a category not requiring a phenotype match
-            # partners absent from the report have no reportable categories of their own, so don't justify the pair
-            partner_justified = any(
-                not pheno_only(categories_by_var.get(partner, set())) for partner in variant.support_vars
-            )
-
-            # if the variant-gene doesn't have a cohort-forced or phenotypic match panel
-            # and isn't a specific match between participant and gene symbol
-            # AND all categories assigned required a phenotype match
-            # AND no comp-het partner carries a category which doesn't require a phenotype match
-            # skip this variant
-            if (not matched_variant) and pheno_only(variant.categories) and not partner_justified:
+            if not variant.support_vars:
+                if own_full or id(variant) not in stripped:
+                    kept_variants.append(variant)
                 continue
-            kept_variants.append(variant)
+
+            partners = set()
+            for partner in variant.support_vars:
+                if partner in categories_by_var:
+                    if own_full or has_full_category(categories_by_var[partner]):
+                        partners.add(partner)
+                # removed in step 1
+                elif partner in ids_in_report:
+                    continue
+                # never in the report
+                elif own_full:
+                    partners.add(partner)
+
+            if partners:
+                variant.support_vars = partners
+                kept_variants.append(variant)
 
         participant.variants = kept_variants
 

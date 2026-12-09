@@ -109,7 +109,7 @@ And finally, there are some further meta-parameters which control the variants b
 |---------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------|
 | `ignore_categories`       | Categories which are ignored for this analysis. Variants with only these cats. assigned will never reach the report                                          | [exomiser, svdb] |
 | `exomiser_rank_threshold` | If Exomiser is used, limit results to the top n hits                                                                                                         | 2                |
-| `phenotype_match`         | List of categories, variants with only these assigned will be removed from the report unless a phenotype-match is detected                                   | [6]              |
+| `phenotype_match`         | List of categories which only count with a phenotype match. Variants without one lose these categories, and are removed if what's left wouldn't be reported: nothing, or only `support_categories` without a comp-het partner holding a category not in that list | [6]              |
 | `support_categories`      | List of categories, variants with only these assigned will be removed from the report unless detected with a comp-het partner having a 'full' value category | [alphamissense, clinvar0star] |
 | `noisy_strs`              | List of STRipy locus IDs (e.g. `ARX_1`, not the gene) whose calls are discarded, for loci with poor signal-to-noise                                          | []               |
 

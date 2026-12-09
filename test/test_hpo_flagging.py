@@ -177,10 +177,17 @@ def test_semantic_match_only_for_unmatched_terms(hpo_config, ontology):
 
 @pytest.fixture
 def pheno_config(monkeypatch):
-    """phenotype_match set to the given category names; get_categories_translated is cached, so clear either side"""
+    """
+    phenotype_match (and optionally support_categories) set to the given category names
+    get_categories_translated is cached, so clear either side
+    """
 
-    def _set(*categories: str) -> None:
-        monkeypatch.setattr(config, '_config', {'ValidateMOI': {'phenotype_match': list(categories)}})
+    def _set(*categories: str, support: tuple[str, ...] = ()) -> None:
+        monkeypatch.setattr(
+            config,
+            '_config',
+            {'ValidateMOI': {'phenotype_match': list(categories), 'support_categories': list(support)}},
+        )
         get_categories_translated.cache_clear()
 
     yield _set
@@ -228,13 +235,39 @@ def test_pheno_required_kept_when_matched(pheno_config, kwargs):
     assert kept_after_filter(pheno_variant('A', 'AlphaMissense', **kwargs)) == {'A'}
 
 
+def kept_variants(*variants: ReportVariant) -> dict[str, ReportVariant]:
+    """as kept_after_filter, but returning the kept variants by var_link ID (one entry per ID)"""
+    meta = ParticipantMeta(ext_id='male', family_id='family_1')
+    result = ResultData(results={'male': ParticipantResults(metadata=meta, variants=list(variants))})
+    remove_phenotype_required_variants(result)
+    return {variant.var_data.info['var_link']: variant for variant in result.results['male'].variants}
+
+
 def test_pheno_required_other_category_kept(pheno_config):
-    """a variant with any category not requiring a phenotype match is kept"""
+    """a variant with another category is kept, minus its phenotype_match categories"""
     pheno_config('alphamissense')
-    assert kept_after_filter(pheno_variant('A', 'AlphaMissense', 'ClinVar P/LP'), pheno_variant('B', 'SpliceAI')) == {
-        'A',
-        'B',
-    }
+    kept = kept_variants(pheno_variant('A', 'AlphaMissense', 'ClinVar P/LP'), pheno_variant('B', 'SpliceAI'))
+    assert set(kept) == {'A', 'B'}
+    assert set(kept['A'].categories) == {'ClinVar P/LP'}
+
+
+def test_pheno_required_matched_keeps_categories(pheno_config):
+    """a phenotype matched variant keeps its phenotype_match categories"""
+    pheno_config('alphamissense')
+    kept = kept_variants(pheno_variant('A', 'AlphaMissense', 'ClinVar P/LP', panels=ReportPanel(matched={1: 'p'})))
+    assert set(kept['A'].categories) == {'AlphaMissense', 'ClinVar P/LP'}
+
+
+def test_pheno_required_solo_left_with_support_only(pheno_config):
+    """a solo call left with only support categories once stripped is removed"""
+    pheno_config('alphamissense', support=('spliceai',))
+    assert kept_after_filter(pheno_variant('A', 'AlphaMissense', 'SpliceAI')) == set()
+
+
+def test_pheno_required_solo_support_only_untouched(pheno_config):
+    """a solo support-only call with nothing stripped (e.g. Mitochondrial) keeps ValidateMOI's verdict"""
+    pheno_config('alphamissense', support=('spliceai',))
+    assert kept_after_filter(pheno_variant('A', 'SpliceAI')) == {'A'}
 
 
 def test_pheno_required_comp_het_both_pheno_only(pheno_config):
@@ -249,26 +282,72 @@ def test_pheno_required_comp_het_both_pheno_only(pheno_config):
     )
 
 
-def test_pheno_required_comp_het_partner_justifies(pheno_config):
-    """a pheno-only variant is kept when its comp-het partner carries a category not requiring a phenotype match"""
+def test_pheno_required_comp_het_partner_doesnt_justify(pheno_config):
+    """
+    an unmatched pheno-only variant is removed whatever its partner, and the partner's comp-het call goes with it
+    """
+    pheno_config('alphamissense')
+    assert (
+        kept_after_filter(
+            pheno_variant('A', 'AlphaMissense', partners=('B',)),
+            pheno_variant('B', 'ClinVar P/LP', partners=('A',)),
+        )
+        == set()
+    )
+
+
+def test_pheno_required_comp_het_other_calls_kept(pheno_config):
+    """removing a comp-het call doesn't remove the partner's calls under other MOIs"""
     pheno_config('alphamissense')
     assert kept_after_filter(
         pheno_variant('A', 'AlphaMissense', partners=('B',)),
-        pheno_variant('B', 'ClinVar P/LP', partners=('A',)),
-    ) == {'A', 'B'}
-
-
-def test_pheno_required_comp_het_partner_categories_pooled(pheno_config):
-    """a partner reported several times (e.g. under different MOIs) is judged on all its categories together"""
-    pheno_config('alphamissense')
-    assert kept_after_filter(
-        pheno_variant('A', 'AlphaMissense', partners=('B',)),
-        pheno_variant('B', 'AlphaMissense', partners=('A',)),
+        pheno_variant('B', 'High Impact', partners=('A',)),
         pheno_variant('B', 'High Impact'),
-    ) == {'A', 'B'}
+    ) == {'B'}
+
+
+def test_pheno_required_comp_het_partner_pruned(pheno_config):
+    """a comp-het call keeps the partners which survive, and loses the rest"""
+    pheno_config('alphamissense')
+    kept = kept_variants(
+        pheno_variant('A', 'AlphaMissense', partners=('C',)),
+        pheno_variant('C', 'ClinVar P/LP', partners=('A', 'D')),
+        pheno_variant('D', 'High Impact', partners=('C',)),
+    )
+    assert set(kept) == {'C', 'D'}
+    assert kept['C'].support_vars == {'D'}
+
+
+def test_pheno_required_comp_het_support_left_with_full_partner(pheno_config):
+    """a variant left with only support categories is kept alongside a partner with a non-support category"""
+    pheno_config('alphamissense', support=('spliceai',))
+    kept = kept_variants(
+        pheno_variant('A', 'AlphaMissense', 'SpliceAI', partners=('B',)),
+        pheno_variant('B', 'ClinVar P/LP', partners=('A',)),
+    )
+    assert set(kept) == {'A', 'B'}
+    assert set(kept['A'].categories) == {'SpliceAI'}
+
+
+def test_pheno_required_comp_het_support_pair(pheno_config):
+    """a pair left with only support categories between them once stripped is removed"""
+    pheno_config('alphamissense', support=('spliceai',))
+    assert (
+        kept_after_filter(
+            pheno_variant('A', 'AlphaMissense', 'SpliceAI', partners=('B',)),
+            pheno_variant('B', 'SpliceAI', partners=('A',)),
+        )
+        == set()
+    )
 
 
 def test_pheno_required_comp_het_partner_absent(pheno_config):
     """a partner absent from the report (e.g. support-only) doesn't justify the pair"""
     pheno_config('alphamissense')
     assert kept_after_filter(pheno_variant('A', 'AlphaMissense', partners=('B',))) == set()
+
+
+def test_pheno_required_comp_het_partner_absent_full_call_kept(pheno_config):
+    """a call with a non-support category keeps a partner which was never in the report"""
+    pheno_config('alphamissense')
+    assert kept_variants(pheno_variant('A', 'ClinVar P/LP', partners=('B',)))['A'].support_vars == {'B'}
