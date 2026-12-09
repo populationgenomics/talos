@@ -12,6 +12,7 @@ The data prepared in this workflow is:
 - Mane data, downloaded and reformatted
 - BED file representing ROI for all Ensembl genes
 - Optional: AlphaGenome AVI SNV scores, encoded for echtvar (only if params.avi_snv is present)
+- Optional: SpliceAI2 precomputed SNV and indel scores, encoded for echtvar (only if params.spliceai2_echtvar is set)
 
 Every step is skipped if its product already exists. Each process publishes what it makes straight to
 params.processed_annotations with publishDir - see docs/adr/0001.
@@ -20,6 +21,7 @@ params.processed_annotations with publishDir - see docs/adr/0001.
 nextflow.enable.dsl=2
 
 include { AVI_ECHTVAR } from './nextflow/avi_echtvar'
+include { SPLICEAI2_ECHTVAR } from './nextflow/spliceai2_echtvar'
 include { AnnotateClinvarWithBcftools } from './nextflow/modules/prep/AnnotateClinvarWithBcftools/main'
 include { CreateRoiFromGff3 } from './nextflow/modules/prep/CreateRoiFromGff3/main'
 include { DownloadClinVarFiles } from './nextflow/modules/prep/DownloadClinVarFiles/main'
@@ -70,6 +72,27 @@ workflow {
         } else {
             println "No AlphaGenome AVI SNV scores at params.avi_snv (${params.avi_snv}), skipping the AVI echtvar archive"
         }
+    }
+
+    // optional: SpliceAI2 precomputed SNV and indel scores, encoded for echtvar. Only if params.spliceai2_echtvar is
+    // set, as annotation then requires it: built once, from the per-contig tables in params.spliceai2_snv and
+    // params.spliceai2_indel, and published to params.spliceai2_echtvar
+    if (params.spliceai2_echtvar && !file(params.spliceai2_echtvar).exists()) {
+        def spliceai2_echtvar = file(params.spliceai2_echtvar)
+        if (spliceai2_echtvar.extension != 'zip') {
+            error("params.spliceai2_echtvar must end in .zip, not ${params.spliceai2_echtvar}")
+        }
+        [params.spliceai2_snv, params.spliceai2_indel].each { dir ->
+            if (!dir || !file(dir).isDirectory()) {
+                error("params.spliceai2_echtvar is set, but the SpliceAI2 score directory ${dir} does not exist. Download the scores, or unset params.spliceai2_echtvar")
+            }
+        }
+        SPLICEAI2_ECHTVAR(
+            params.spliceai2_snv,
+            params.spliceai2_indel,
+            spliceai2_echtvar.parent,
+            spliceai2_echtvar.baseName,
+        )
     }
 
     // does this month's clinvarbitration data exist?

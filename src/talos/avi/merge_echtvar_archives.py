@@ -4,10 +4,11 @@
 Merge per-contig echtvar archives into one, as one `echtvar encode` over all contigs would write it.
 
     merge_echtvar_archives.py --ranges ranges.tsv --dir archives --out alphagenome_avi.zip
+    merge_echtvar_archives.py --contigs contigs.txt --dir archives --out spliceai2.zip
 
 The contigs, and the order of their entries in the merged archive, come from the first column of
-`ranges.tsv` (zip_tabix_ranges.py), never from the command line or the directory listing. `--dir` must hold
-exactly one `<chrom>.zip` per contig in it, and no other `*.zip`.
+`ranges.tsv` (zip_tabix_ranges.py), or from `contigs.txt` (one contig per line), never from the directory
+listing. `--dir` must hold exactly one `<chrom>.zip` per contig listed, and no other `*.zip`.
 
 Beside `<name>.zip` this writes `<name>.zip.sha256` (sha256sum format) and `<name>.config.json`, the
 configuration echtvar embedded in the archive.
@@ -315,6 +316,25 @@ def contigs_in_order(ranges: Path) -> list[str]:
     return contigs
 
 
+def contigs_listed(path: Path) -> list[str]:
+    """
+    The contigs of a file holding one per line, in the file's order.
+
+    Raises:
+        ValueError: if the file lists no contig, a line is not one contig, or a contig appears twice
+    """
+    contigs: list[str] = []
+    for number, line in enumerate(path.read_text().splitlines(), start=1):
+        if not line or line != line.strip() or '\t' in line:
+            raise ValueError(f'{path}, line {number}: not one contig: {line!r}')
+        if line in contigs:
+            raise ValueError(f'{path}, line {number}: {line} is listed twice')
+        contigs.append(line)
+    if not contigs:
+        raise ValueError(f'{path} lists no contig')
+    return contigs
+
+
 def archives_in_order(contigs: Sequence[str], directory: Path) -> list[Path]:
     """
     `<directory>/<chrom>.zip` for each contig, in the given order.
@@ -325,11 +345,11 @@ def archives_in_order(contigs: Sequence[str], directory: Path) -> list[Path]:
     archives = [directory / f'{contig}.zip' for contig in contigs]
     missing = [str(path) for path in archives if not path.is_file()]
     if missing:
-        raise ValueError(f'no archive for {len(missing)} contig(s) of the ranges: {", ".join(missing)}')
+        raise ValueError(f'no archive for {len(missing)} listed contig(s): {", ".join(missing)}')
     expected = {path.name for path in archives}
     extra = sorted(path.name for path in directory.glob('*.zip') if path.name not in expected)
     if extra:
-        raise ValueError(f'{directory} holds archive(s) of no contig in the ranges: {", ".join(extra)}')
+        raise ValueError(f'{directory} holds archive(s) of no listed contig: {", ".join(extra)}')
     return archives
 
 
@@ -341,10 +361,11 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def main(ranges: Path, directory: Path, out: Path, zip64_from: int = ZIP64_BYTES) -> None:
+def main(contigs: Sequence[str], directory: Path, out: Path, zip64_from: int = ZIP64_BYTES) -> None:
+    """Merges `<directory>/<chrom>.zip` for each of `contigs`, in that order, into `out`."""
     if out.suffix != '.zip':
         raise ValueError(f'--out must end in .zip, not {out}')
-    archives = archives_in_order(contigs_in_order(ranges), directory)
+    archives = archives_in_order(contigs, directory)
     if out.resolve() in {path.resolve() for path in archives}:
         raise ValueError(f'--out {out} is one of the inputs')
 
@@ -365,8 +386,10 @@ def main(ranges: Path, directory: Path, out: Path, zip64_from: int = ZIP64_BYTES
 
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__.split('\n\n')[0].strip())
-    parser.add_argument('--ranges', type=Path, required=True, help='zip_tabix_ranges.py output; sets contig order')
+    order = parser.add_mutually_exclusive_group(required=True)
+    order.add_argument('--ranges', type=Path, help='zip_tabix_ranges.py output; sets contig order')
+    order.add_argument('--contigs', type=Path, help='one contig per line; sets contig order')
     parser.add_argument('--dir', type=Path, required=True, help='directory holding one <chrom>.zip per contig')
     parser.add_argument('--out', type=Path, required=True, help='the merged archive to write, ending in .zip')
     args = parser.parse_args()
-    main(args.ranges, args.dir, args.out)
+    main(contigs_in_order(args.ranges) if args.ranges else contigs_listed(args.contigs), args.dir, args.out)

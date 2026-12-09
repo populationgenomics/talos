@@ -238,15 +238,15 @@ def test_contigs_in_order_rejects_bad_ranges(tmp_path: Path):
         mea.contigs_in_order(path)
 
 
-def test_main_orders_by_ranges(tmp_path: Path):
-    """Order follows ranges.tsv, not the alphabetical (or completion) order of the files."""
+def test_main_orders_by_contigs(tmp_path: Path):
+    """Order follows the contigs given, not the alphabetical (or completion) order of the files."""
     archives = tmp_path / 'archives'
     archives.mkdir()
     contigs = ['chr2', 'chr10', 'chr1']
     for contig in contigs:
         contig_archive(archives, contig)
     out = tmp_path / 'alphagenome_avi.zip'
-    mea.main(write_ranges(tmp_path / 'ranges.tsv', contigs), archives, out)
+    mea.main(contigs, archives, out)
 
     blocks = [name.split('/')[1] for name in names(out)[2:]]
     assert list(dict.fromkeys(blocks)) == contigs
@@ -256,13 +256,31 @@ def test_main_orders_by_ranges(tmp_path: Path):
     assert (tmp_path / 'alphagenome_avi.config.json').read_bytes() == CONFIG
 
 
+def test_contigs_listed(tmp_path: Path):
+    path = tmp_path / 'contigs.txt'
+    path.write_text('chr2\nchr10\nchr1\n')
+    assert mea.contigs_listed(path) == ['chr2', 'chr10', 'chr1']
+    path.write_text('')
+    with pytest.raises(ValueError, match='no contig'):
+        mea.contigs_listed(path)
+    path.write_text('chr1\t0\t10\t1\n')
+    with pytest.raises(ValueError, match='line 1'):
+        mea.contigs_listed(path)
+    path.write_text('chr1\n\nchr2\n')
+    with pytest.raises(ValueError, match='line 2'):
+        mea.contigs_listed(path)
+    path.write_text('chr1\nchr1\n')
+    with pytest.raises(ValueError, match='listed twice'):
+        mea.contigs_listed(path)
+
+
 def test_main_missing_archive(tmp_path: Path):
     archives = tmp_path / 'archives'
     archives.mkdir()
     contig_archive(archives, 'chr1')
     out = tmp_path / 'out.zip'
-    with pytest.raises(ValueError, match='no archive for 1 contig'):
-        mea.main(write_ranges(tmp_path / 'ranges.tsv', ['chr1', 'chr2']), archives, out)
+    with pytest.raises(ValueError, match='no archive for 1 listed contig'):
+        mea.main(['chr1', 'chr2'], archives, out)
     assert not out.exists()
 
 
@@ -271,8 +289,8 @@ def test_main_extra_archive(tmp_path: Path):
     archives.mkdir()
     contig_archive(archives, 'chr1')
     contig_archive(archives, 'chrUn')
-    with pytest.raises(ValueError, match=r'no contig in the ranges: chrUn\.zip'):
-        mea.main(write_ranges(tmp_path / 'ranges.tsv', ['chr1']), archives, tmp_path / 'out.zip')
+    with pytest.raises(ValueError, match=r'no listed contig: chrUn\.zip'):
+        mea.main(['chr1'], archives, tmp_path / 'out.zip')
 
 
 def test_main_removes_failed_output(tmp_path: Path):
@@ -282,7 +300,7 @@ def test_main_removes_failed_output(tmp_path: Path):
     contig_archive(archives, 'chr2', config=b'{}')
     out = tmp_path / 'out.zip'
     with pytest.raises(ValueError, match='differs'):
-        mea.main(write_ranges(tmp_path / 'ranges.tsv', ['chr1', 'chr2']), archives, out)
+        mea.main(['chr1', 'chr2'], archives, out)
     assert not out.exists()
 
 
@@ -303,3 +321,23 @@ def test_cli(tmp_path: Path):
     assert 'merged 2 archives' in result.stderr
     assert (tmp_path / 'merged.zip.sha256').exists()
     assert (tmp_path / 'merged.config.json').exists()
+
+
+def test_cli_contigs(tmp_path: Path):
+    """--contigs, one contig per line, orders the merge instead of --ranges."""
+    archives = tmp_path / 'archives'
+    archives.mkdir()
+    for contig in ('chr1', 'chr2'):
+        contig_archive(archives, contig)
+    contigs = tmp_path / 'contigs.txt'
+    contigs.write_text('chr2\nchr1\n')
+    out = tmp_path / 'spliceai2.zip'
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, mea.__file__, '--contigs', contigs, '--dir', archives, '--out', out],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    blocks = [name.split('/')[1] for name in names(out)[2:]]
+    assert list(dict.fromkeys(blocks)) == ['chr2', 'chr1']

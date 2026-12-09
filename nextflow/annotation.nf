@@ -10,6 +10,8 @@ The specific annotations are:
 
 - gnomAD v4.1 frequencies and alphamissense annotations, applied using echtvar
 - optionally, AlphaGenome AVI SNV scores (avi_raw, avi_phred), also echtvar, if params.avi_snv_echtvar exists
+- optionally, SpliceAI2 scores (spliceai2_summary_score, donor_gain, donor_loss, acceptor_gain, acceptor_loss), also
+  echtvar, if params.spliceai2_echtvar is set - it must then exist
 - Transcript consequences, using bcftools csq
 
 Both run on a sites-only copy of each normalised shard (all samples dropped), and the resulting INFO
@@ -81,6 +83,16 @@ workflow ANNOTATION {
     // Cohorts already annotated are reused as they are - delete their annotated directory to add the AVI scores
     ch_avi_zip = (params.avi_snv_echtvar && file(params.avi_snv_echtvar).exists())
         ? channel.value(file(params.avi_snv_echtvar))
+        : channel.value([])
+
+    // Optional, built by preparation.nf from params.spliceai2_snv/indel. Unset (null), [] stages nothing and
+    // AnnotateShard skips it. Set, it must exist - a missing archive is an error, not a silent skip.
+    // Cohorts already annotated are reused as they are - delete their annotated directory to add the SpliceAI2 scores
+    if (params.spliceai2_echtvar && !file(params.spliceai2_echtvar).exists()) {
+        error("params.spliceai2_echtvar is set to ${params.spliceai2_echtvar}, which does not exist. Build it with preparation.nf, or unset it to annotate without SpliceAI2")
+    }
+    ch_spliceai2_zip = params.spliceai2_echtvar
+        ? channel.value(file(params.spliceai2_echtvar))
         : channel.value([])
 
     // skip annotation entirely for cohorts whose shard manifest already exists - reuse the
@@ -182,6 +194,7 @@ workflow ANNOTATION {
         ch_gnomad_zip,
         ch_alphamissense_zip,
         ch_avi_zip,
+        ch_spliceai2_zip,
         ch_gff,
         ch_ref_genome,
     )
