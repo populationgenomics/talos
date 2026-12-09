@@ -10,11 +10,13 @@ process InputTsvFromMetamist {
         val(sequencing_type)
         path(talos_config)
         val(run_date)
+        val(moi_overrides)   // [ValidateMOI key: [categories]], replacing the config's lists. Empty to replace none
 
     output:
         path("input.tsv")
 
     script:
+        def override_args = moi_overrides.collect { key, values -> "--${key} ${values.join(' ')}" }.join(' ')
         """
         set -euo pipefail
 
@@ -24,6 +26,6 @@ process InputTsvFromMetamist {
             --sequencing_type ${sequencing_type} \\
             --talos_config ${talos_config} \\
             --run_date ${run_date} \\
-            --output input.tsv
+            --output input.tsv ${override_args}
         """
 }

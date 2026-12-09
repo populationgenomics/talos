@@ -15,6 +15,9 @@ Each cohort becomes one row, with the usual input TSV columns plus `cpg_dataset`
   cohorts, are reported together in one error. SV (genome only), mito, STR, history and the seqr map are
   optional, and left blank when absent
 
+`--ignore_categories`, `--phenotype_match` and `--support_categories` replace those `ValidateMOI` lists in every
+cohort's config, so a run can change them without publishing a new talos.toml. `none` empties the list.
+
 The generated pedigree, external ID map, seqr map and merged config are written to the cohort's dated
 analysis directory, `gs://cpg-<dataset>-{main|test}/<sequencing_type>/talos/<cohort>/analysis_<run_date>/inputs/`,
 alongside a one-row copy of the cohort's TSV. The TSV holds full URIs to all of them.
@@ -63,6 +66,11 @@ HPO_KEY = 'HPO Terms (present)'
 HPO_RE = re.compile(r'HP:\d{7}')
 
 SEQR_URL = 'https://seqr.populationgenomics.org.au'
+
+# ValidateMOI lists a run can replace from the command line, for every cohort, over talos.toml and its overrides
+MOI_OVERRIDE_KEYS = ('ignore_categories', 'phenotype_match', 'support_categories')
+# passed alone, in any case, as one of those lists: replace it with an empty list
+EMPTY_LIST = 'none'
 
 
 @dataclass(frozen=True)
@@ -211,10 +219,22 @@ def fetch_seqr_family_guids(project: str, sequencing_type: str) -> dict[str, str
 # ---- transforms ----
 
 
-def normalise_cohort_ids(values: list[str]) -> list[str]:
-    """Accept cohort IDs as separate values, comma-delimited, or both. Order is kept, and repeats dropped."""
-    ids = [part.strip() for value in values for part in value.split(',')]
-    return list(dict.fromkeys(cohort_id for cohort_id in ids if cohort_id))
+def normalise_values(values: list[str]) -> list[str]:
+    """Accept values separately, comma-delimited, or both. Order is kept, and repeats dropped."""
+    parts = [part.strip() for value in values for part in value.split(',')]
+    return list(dict.fromkeys(part for part in parts if part))
+
+
+def parse_moi_override(key: str, values: list[str]) -> list[str]:
+    """One ValidateMOI list override, from its CLI values. `none`, alone, gives an empty list."""
+    parsed = normalise_values(values)
+    if not parsed:
+        raise ValueError(f'--{key} needs one or more categories, or {EMPTY_LIST!r} for none')
+    if EMPTY_LIST in (value.lower() for value in parsed):
+        if len(parsed) > 1:
+            raise ValueError(f'--{key}: {EMPTY_LIST!r} empties the list, so must be its only value, got {parsed}')
+        return []
+    return parsed
 
 
 def parse_hpo_terms(phenotypes: dict[str, Any] | None) -> tuple[str, ...]:
@@ -356,10 +376,12 @@ def build_config(
     dataset: str,
     sequencing_type: str,
     seqr_project: str | None,
+    moi_overrides: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     """
     One cohort's Talos config: every section of the CPG talos.toml except `cohorts`, with that dataset's
-    `[cohorts.<dataset>]` overrides applied, and seqr hyperlinks if the dataset is in seqr.
+    `[cohorts.<dataset>]` overrides applied, seqr hyperlinks if the dataset is in seqr, and finally any run-level
+    `ValidateMOI` lists (MOI_OVERRIDE_KEYS) replacing their configured values.
     """
     config = copy.deepcopy({key: value for key, value in base.items() if key != 'cohorts'})
     config['dataset'] = dataset
@@ -386,6 +408,9 @@ def build_config(
         }
     elif 'hyperlinks' in overrides:
         html_section['hyperlinks'] = overrides['hyperlinks']
+
+    if moi_overrides:
+        config.setdefault('ValidateMOI', {}).update(copy.deepcopy(moi_overrides))
 
     return config
 
@@ -431,6 +456,7 @@ def gather_cohort_inputs(
     access_level: str,
     sequencing_type: str,
     base_config: dict[str, Any],
+    moi_overrides: dict[str, list[str]] | None = None,
 ) -> list[CohortInputs]:
     """Query Metamist for everything the cohorts need. Every missing required input is reported in one error."""
     cohorts = parse_cohorts(fetch_cohorts(cohort_ids), cohort_ids, access_level, sequencing_type)
@@ -464,7 +490,7 @@ def gather_cohort_inputs(
                 pedigree=pedigree,
                 ext_ids=build_ext_ids(cohort),
                 seqr_map=seqr_map,
-                config=build_config(base_config, cohort.dataset, sequencing_type, seqr_project),
+                config=build_config(base_config, cohort.dataset, sequencing_type, seqr_project, moi_overrides),
                 vcf=vcf or '',
                 sv_annotated=sv_vcf,
                 mito=find(MITO_VCF),
@@ -532,14 +558,26 @@ def cli_main():
     parser.add_argument('--talos_config', required=True, help='CPG talos.toml, with [cohorts.<dataset>] sections')
     parser.add_argument('--run_date', required=True, help="YYYYMMDD, the date in this run's analysis directories")
     parser.add_argument('--output', required=True, help='Where to write the combined input TSV')
+    for key in MOI_OVERRIDE_KEYS:
+        parser.add_argument(
+            f'--{key}',
+            nargs='+',
+            help=f'Replaces ValidateMOI.{key} for every cohort. Separate values and/or comma-delimited. '
+            f'{EMPTY_LIST!r} alone for an empty list',
+        )
     args = parser.parse_args()
     main(
-        cohort_ids=normalise_cohort_ids(args.cohort_ids),
+        cohort_ids=normalise_values(args.cohort_ids),
         access_level=args.access_level,
         sequencing_type=args.sequencing_type,
         talos_config=args.talos_config,
         run_date=args.run_date,
         output=args.output,
+        moi_overrides={
+            key: parse_moi_override(key, values)
+            for key in MOI_OVERRIDE_KEYS
+            if (values := getattr(args, key)) is not None
+        },
     )
 
 
@@ -550,6 +588,7 @@ def main(
     talos_config: str,
     run_date: str,
     output: str,
+    moi_overrides: dict[str, list[str]] | None = None,
 ):
     """
     Build and write the input TSV for these cohorts, and each cohort's generated inputs.
@@ -561,16 +600,21 @@ def main(
         talos_config (str): path to the CPG talos.toml
         run_date (str): YYYYMMDD, matching the analysis directories cpg_main.nf publishes to
         output (str): where to write the combined TSV
+        moi_overrides (dict[str, list[str]]): ValidateMOI lists (MOI_OVERRIDE_KEYS) replacing talos.toml's
     """
     if not re.fullmatch(r'\d{8}', run_date):
         raise ValueError(f'run_date must be YYYYMMDD, got {run_date!r}')
     if not cohort_ids:
         raise ValueError('No cohort IDs provided')
+    if unknown := set(moi_overrides or {}) - set(MOI_OVERRIDE_KEYS):
+        raise ValueError(f'Only {MOI_OVERRIDE_KEYS} can be overridden, got {sorted(unknown)}')
+    for key, values in (moi_overrides or {}).items():
+        logger.info(f'Overriding ValidateMOI.{key} for every cohort: {values}')
 
     base_config = toml.loads(to_anypath(talos_config).read_text(encoding='utf-8'))
 
     # gather everything before writing anything, so a failed run leaves nothing behind
-    gathered = gather_cohort_inputs(cohort_ids, access_level, sequencing_type, base_config)
+    gathered = gather_cohort_inputs(cohort_ids, access_level, sequencing_type, base_config, moi_overrides)
 
     rows = []
     for inputs in gathered:

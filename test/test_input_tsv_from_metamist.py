@@ -34,8 +34,8 @@ def _cohorts(
     )
 
 
-def test_normalise_cohort_ids():
-    assert itm.normalise_cohort_ids(['COH1,COH2', 'COH1', ' COH3 ', ',']) == ['COH1', 'COH2', 'COH3']
+def test_normalise_values():
+    assert itm.normalise_values(['COH1,COH2', 'COH1', ' COH3 ', ',']) == ['COH1', 'COH2', 'COH3']
 
 
 def test_parse_cohorts():
@@ -218,6 +218,78 @@ def test_build_config_without_seqr():
     gamma = itm.build_config(BASE_CONFIG, 'gamma', 'genome', None)
     assert gamma['GeneratePanelData'] == BASE_CONFIG['GeneratePanelData']
     assert 'hyperlinks' not in gamma['CreateTalosHTML']
+
+
+def test_build_config_moi_overrides():
+    overrides = {'ignore_categories': ['exomiser'], 'phenotype_match': [], 'support_categories': ['alphamissense']}
+    config = itm.build_config(BASE_CONFIG, 'alpha', 'genome', None, overrides)
+
+    # replaced wholesale, alongside the generic and per-dataset ValidateMOI keys
+    assert config['ValidateMOI'] == {
+        'gnomad_max_af': 0.01,
+        'solved_cases': ['SGFATHER'],
+        'ignore_categories': ['exomiser'],
+        'phenotype_match': [],
+        'support_categories': ['alphamissense'],
+    }
+    # copied, not shared between cohorts
+    config['ValidateMOI']['ignore_categories'].append('svdb')
+    assert overrides['ignore_categories'] == ['exomiser']
+    assert 'ignore_categories' not in BASE_CONFIG['ValidateMOI']
+
+    # only the lists given are replaced
+    partial = itm.build_config(BASE_CONFIG, 'beta', 'genome', None, {'phenotype_match': ['avilow']})
+    assert partial['ValidateMOI'] == {**BASE_CONFIG['ValidateMOI'], 'phenotype_match': ['avilow']}
+
+
+def test_cli_main_moi_overrides(monkeypatch):
+    captured: dict = {}
+    monkeypatch.setattr(itm, 'main', lambda **kwargs: captured.update(kwargs))
+    base_args = ['prog', '--cohort_ids', 'COH0001', '--access_level', 'test', '--sequencing_type', 'genome']
+    base_args += ['--talos_config', 't.toml', '--run_date', '20261030', '--output', 'o.tsv']
+
+    monkeypatch.setattr(
+        'sys.argv',
+        [*base_args, '--ignore_categories', 'exomiser,svdb', 'exomiser', '--phenotype_match', 'none'],
+    )
+    itm.cli_main()
+    assert captured['moi_overrides'] == {'ignore_categories': ['exomiser', 'svdb'], 'phenotype_match': []}
+
+    monkeypatch.setattr('sys.argv', base_args)
+    itm.cli_main()
+    assert captured['moi_overrides'] == {}
+
+
+@pytest.mark.parametrize(
+    ('values', 'expected'),
+    [
+        (['avilow,avihigh', 'avilow'], ['avilow', 'avihigh']),
+        (['none'], []),
+        (['None'], []),
+        (['none,'], []),
+    ],
+)
+def test_parse_moi_override(values, expected):
+    assert itm.parse_moi_override('phenotype_match', values) == expected
+
+
+@pytest.mark.parametrize(('values', 'match'), [(['none', 'avilow'], 'only value'), ([','], 'one or more')])
+def test_parse_moi_override_rejects(values, match):
+    with pytest.raises(ValueError, match=match):
+        itm.parse_moi_override('phenotype_match', values)
+
+
+def test_main_rejects_unknown_moi_override(tmp_path):
+    with pytest.raises(ValueError, match='overridden'):
+        itm.main(
+            ['COH0001'],
+            'test',
+            'genome',
+            str(FIXTURES / 'talos.toml'),
+            '20261030',
+            str(tmp_path / 'o'),
+            moi_overrides={'min_alt_depth': ['3']},
+        )
 
 
 @pytest.mark.parametrize(

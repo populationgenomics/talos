@@ -23,7 +23,8 @@ nextflow.enable.dsl=2
 
     Usage:
     nextflow run cpg_main.nf --cohort_ids COH0001,COH0002 --access_level test --sequencing_type genome \
-        --talos_config gs://.../talos.toml [--metamist] [other params...]
+        --talos_config gs://.../talos.toml [--metamist] [--ignore_categories a,b] [--phenotype_match a,b] \
+        [--support_categories a,b] [other params...]
 */
 
 include { InputTsvFromMetamist } from './nextflow/modules/cpg/InputTsvFromMetamist/main'
@@ -37,10 +38,22 @@ def runDate() {
     workflow.start.format(java.time.format.DateTimeFormatter.ofPattern('yyyyMMdd'))
 }
 
-// a list (e.g. from a params file) or a comma-delimited string, as a list of unique IDs
+// a list (e.g. from a params file) or a comma-delimited string, as a list of unique values
+def listParam(value) {
+    def raw = value instanceof List ? value : value.toString().split(',')
+    raw.collect { item -> item.toString().trim() }.findAll { item -> item }.unique()
+}
+
 def cohortIds() {
-    def raw = params.cohort_ids instanceof List ? params.cohort_ids : params.cohort_ids.toString().split(',')
-    raw.collect { cohort_id -> cohort_id.toString().trim() }.findAll { cohort_id -> cohort_id }.unique()
+    listParam(params.cohort_ids)
+}
+
+// ValidateMOI lists replaced in every cohort's config, for those params set: [key: [values]]. 'none' empties a
+// list, and is passed on as is - input_tsv_from_metamist handles it. An empty list from a params file means the same
+def moiOverrides() {
+    ['ignore_categories', 'phenotype_match', 'support_categories']
+        .findAll { key -> params[key] != null }
+        .collectEntries { key -> [(key): params[key] == [] ? ['none'] : listParam(params[key])] }
 }
 
 // must agree with cohort_root() in talos.cpg_internal.input_tsv_from_metamist. Plain Strings, never a Path.
@@ -96,12 +109,21 @@ workflow {
 		exit 1
 	}
 
+	// a bare flag (e.g. `--phenotype_match` with no value) arrives as true, not a list
+	moiOverrides().each { key, values ->
+		if (!values || params[key] instanceof Boolean) {
+			println "--${key} needs one or more categories, as a list or comma-delimited, or 'none' (got ${params[key]})"
+			exit 1
+		}
+	}
+
 	InputTsvFromMetamist(
 		cohortIds(),
 		params.access_level,
 		params.sequencing_type,
 		file(params.talos_config, checkIfExists: true),
 		runDate(),
+		moiOverrides(),
 	)
 
 	// one Map per cohort: the generated TSV row, plus where that cohort's outputs are published

@@ -26,7 +26,9 @@ nextflow -c nextflow.config run cpg_main.nf \
 | `access_level`    | `test`, `standard` or `full`. `test` publishes to `gs://cpg-<dataset>-test`, the others to `gs://cpg-<dataset>-main`                          |
 | `sequencing_type` | `genome` or `exome`. One per run                                                                                                               |
 | `talos_config`    | The CPG `talos.toml`. Its generic sections, plus that dataset's `[cohorts.<dataset>]` section, make up each cohort's config (see [Config](#config)) |
-
+| `ignore_categories`  | Optional. Replaces `ValidateMOI.ignore_categories` in every cohort's config. A list or comma-delimited string   |
+| `phenotype_match`    | Optional. Replaces `ValidateMOI.phenotype_match` in every cohort's config. A list or comma-delimited string     |
+| `support_categories` | Optional. Replaces `ValidateMOI.support_categories` in every cohort's config. A list or comma-delimited string  |
 | `metamist`        | Optional, default `false`. Register each cohort's results in Metamist, see [Registering results](#registering-results)                        |
 | `metamist_wait_minutes` | Optional, default `30`. How long registration waits for `publishDir` to copy each file                                                  |
 
@@ -137,6 +139,11 @@ config is:
 | `hyperlinks`                      | `CreateTalosHTML.hyperlinks`              |
 
 If the dataset is in seqr, seqr family-page and variant links replace any `hyperlinks`.
+
+Last, `--ignore_categories`, `--phenotype_match` and `--support_categories` each replace that `ValidateMOI` list
+outright, in every cohort of the run, over both of the above. This changes category handling for a run without
+publishing a new `talos_config`. `none` (alone, or `[]` in a params file) empties the list, e.g.
+`--phenotype_match none`. Unset params leave the configured list.
 
 Set `RunSvFiltering.gnomad_population` to the prefix of GATK-SV's population frequency fields
 (`<prefix>_sv_AF`, `<prefix>_sv_SVID`). Pre-annotated SV VCFs aren't renamed, so with the default
