@@ -3,7 +3,8 @@ process AnnotateClinvarWithBcftools {
 
     input:
         tuple path(vcf), path(vcf_idx)
-        path ref_fa
+        // the .fai is staged beside the FASTA, where htslib looks for it - otherwise every task rebuilds it
+        tuple path(ref_fa), path(ref_fai)
         path gff3
 
     output:

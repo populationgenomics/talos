@@ -10,14 +10,14 @@ def resultdata(data_dict: dict) -> dict:
             var['max_confidence'] = -1
             var['confidence_increase'] = False
             # empty placeholder
-            var['newly_green'] = ''
+            var['newly_green_date'] = ''
     data_dict['version'] = '2.5.0'
     return data_dict
 
 
 def panelapp(data_dict: dict) -> dict:
-    _str_genes = data_dict.pop('str_genes')
-    _str_symbols = data_dict.pop('str_symbols')
+    _str_genes = data_dict.pop('str_genes', '')
+    _str_symbols = data_dict.pop('str_symbols', '')
     data_dict['strs'] = {}
     data_dict['version'] = '2.5.0'
     return data_dict

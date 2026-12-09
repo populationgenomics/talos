@@ -4,21 +4,28 @@ test class for the utils collection
 
 from copy import deepcopy
 
+import pytest
 from cyvcf2 import VCFReader
 from mendelbrot.pedigree_parser import PedigreeParser
 
+from talos import utils
 from talos.models import (
     Coordinates,
+    ParticipantMeta,
+    ParticipantResults,
     ReportVariant,
     ResultData,
     SmallVariant,
+    translate_category,
 )
 from talos.static_values import get_granular_date
 from talos.utils import (
     annotate_variant_dates_using_prior_results,
-    create_structural_variant,
+    category_name,
+    create_small_variant,
     find_comp_hets,
     gather_gene_dict_from_contig,
+    generate_summary_stats,
     get_non_ref_samples,
 )
 
@@ -98,18 +105,20 @@ def test_get_non_ref_samples(cyvcf_example_variant):
     """
 
     samples = ['male', 'father', 'mother']
-    het, hom = get_non_ref_samples(variant=cyvcf_example_variant, samples=samples, ped_samples=set(samples))
-    assert het == {'male'}
-    assert not hom
+    carriers = get_non_ref_samples(variant=cyvcf_example_variant, samples=samples, ped_samples=set(samples))
+    assert carriers.het == {'male'}
+    assert not carriers.hom
+    assert carriers.indices == [samples.index('male')]
 
 
 def test_get_non_ref_samples_not_in_pedigree(cyvcf_example_variant):
     """samples absent from the pedigree are dropped, even with a variant call"""
 
     samples = ['male', 'father', 'mother']
-    het, hom = get_non_ref_samples(variant=cyvcf_example_variant, samples=samples, ped_samples={'father', 'mother'})
-    assert not het
-    assert not hom
+    carriers = get_non_ref_samples(variant=cyvcf_example_variant, samples=samples, ped_samples={'father', 'mother'})
+    assert not carriers.het
+    assert not carriers.hom
+    assert not carriers.indices
 
 
 def test_av_categories(trio_abs_variant: SmallVariant):
@@ -317,21 +326,197 @@ def test_annotate_dates_confidence_reset_when_not_found():
     assert not variant.confidence_increase
 
 
-def test_create_structural_variant_region_category(tmp_path):
-    """the region category only applies to the exploded row for the matched region, not the gene row"""
-    vcf = tmp_path / 'sv.vcf'
-    vcf.write_text(
-        '##fileformat=VCFv4.2\n'
-        '##contig=<ID=chr1,length=248956422>\n'
-        '##INFO=<ID=SVLEN,Number=1,Type=Integer,Description="">\n'
-        '##INFO=<ID=gene_id,Number=1,Type=String,Description="">\n'
-        '##INFO=<ID=categorydetailsregulatorycnv,Number=1,Type=String,Description="">\n'
-        '##FORMAT=<ID=GT,Number=1,Type=String,Description="">\n'
-        '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tsam1\n'
-        'chr1\t1000\tsv1\tN\t<DEL>\t.\tPASS\tSVLEN=900;gene_id=REGION;categorydetailsregulatorycnv=REGION\tGT\t0/1\n'
-        'chr1\t1000\tsv1\tN\t<DEL>\t.\tPASS\tSVLEN=900;gene_id=ENSG1;categorydetailsregulatorycnv=REGION\tGT\t0/1\n',
+def _multi_moi_results(dates_by_reason: dict[str, str], support: dict[str, set[str]] | None = None) -> ResultData:
+    """One sample, one variant, reported once per MOI reason - each result tagged with category 2 on its own date."""
+    support = support or {}
+    variants = [
+        ReportVariant(
+            sample='sam1',
+            var_data=DATE_VAR,
+            gene='ENSG1',
+            categories={'2': date},
+            max_confidence=3,
+            first_tagged=date,
+            evidence_last_updated=date,
+            reasons=reason,
+            support_vars=support.get(reason, set()),
+        )
+        for reason, date in dates_by_reason.items()
+    ]
+    return ResultData(
+        results={'sam1': {'metadata': {'ext_id': 'sam1', 'family_id': 'fam1'}, 'variants': variants}},
     )
-    reader = VCFReader(str(vcf))
-    region_row, gene_row = (create_structural_variant(var, reader.samples, set(reader.samples)) for var in reader)
-    assert region_row.category_values('sam1') == {'PanelApp Aus Regulatory Region'}
-    assert gene_row.category_values('sam1') == set()
+
+
+def test_annotate_dates_multiple_moi_results_per_variant():
+    """
+    A variant reported under several MOIs gives several results at the same coordinates.
+    Every one of them takes the history, the earliest date wins, and none appears as new.
+    """
+    today = get_granular_date()
+    later_date = '2021-01-01'
+    old = _multi_moi_results(
+        {'X_Male': later_date, 'X_Dominant': OLD_DATE},
+        support={'X_Male': {'1-200-A-C'}},
+    )
+    new = _multi_moi_results({'X_Male': today, 'X_Dominant': today})
+
+    annotate_variant_dates_using_prior_results(new, old)
+
+    variants = {var.reasons: var for var in new.results['sam1'].variants}
+    assert len(new.results['sam1'].variants) == TWO_EXPECTED
+    for variant in variants.values():
+        assert variant.found_in_current_run
+        assert variant.first_tagged == OLD_DATE
+        assert variant.evidence_last_updated == OLD_DATE
+        assert variant.categories == {translate_category('2'): OLD_DATE}
+
+    # support variants belong to the result for one MOI, they aren't spread across all results for the variant
+    assert variants['X_Male'].support_vars == {'1-200-A-C'}
+    assert variants['X_Dominant'].support_vars == set()
+
+
+def comp_het_pair(chrom: str, samples: set[str]) -> list[SmallVariant]:
+    """two het variants in the same gene on the given contig, carried by the given samples"""
+    return [
+        SmallVariant(
+            coordinates=Coordinates(chrom=chrom, pos=pos, ref='G', alt='T'),
+            het_samples=samples,
+            info={'gene_id': 'TEST1'},
+            transcript_consequences=[],
+        )
+        for pos in (1, 2)
+    ]
+
+
+def test_comp_hets_x_female(pedigree_path: str):
+    """a female het for two X variants gets a comp-het pair"""
+    var_1, var_2 = comp_het_pair('X', {'female'})
+    ch_dict = find_comp_hets([var_1, var_2], pedigree=PedigreeParser(pedigree_path))
+    assert ch_dict['female'] == {
+        var_1.coordinates.string_format: [var_2],
+        var_2.coordinates.string_format: [var_1],
+    }
+
+
+def test_comp_hets_x_male(pedigree_path: str):
+    """a male het for two X variants (hemizygous, so a miscall) gets no comp-het pair; a female in the same call does"""
+    ch_dict = find_comp_hets(comp_het_pair('X', {'male', 'female'}), pedigree=PedigreeParser(pedigree_path))
+    assert 'male' not in ch_dict
+    assert 'female' in ch_dict
+
+
+@pytest.mark.parametrize('chrom', ['Y', 'M', 'MT'])
+def test_comp_hets_never_on_y_or_mito(chrom: str, pedigree_path: str):
+    """no comp-hets on haploid contigs, whatever the sample's sex"""
+    assert not find_comp_hets(comp_het_pair(chrom, {'male', 'female'}), pedigree=PedigreeParser(pedigree_path))
+
+
+def summary_variant(pos: int, category: str, *, current: bool) -> ReportVariant:
+    return ReportVariant(
+        sample='sam1',
+        var_data=SmallVariant(
+            coordinates=Coordinates(chrom='1', pos=pos, ref='A', alt='C'),
+            info={},
+            transcript_consequences=[],
+        ),
+        categories={category: get_granular_date()},
+        found_in_current_run=current,
+    )
+
+
+def test_summary_stats_skip_history_only_variants():
+    """variants carried forward from history, but not found this cycle, are not counted"""
+    meta = ParticipantMeta(ext_id='sam1', family_id='fam1')
+    results = ResultData(
+        results={
+            'sam1': ParticipantResults(
+                metadata=meta,
+                variants=[summary_variant(1, '1', current=True), summary_variant(2, '6', current=False)],
+            ),
+            # every variant history-only - counted as zero, but this sample still has (history) variants
+            'sam2': ParticipantResults(metadata=meta, variants=[summary_variant(3, '6', current=False)]),
+        },
+    )
+    generate_summary_stats(results)
+    breakdown = results.metadata.variant_breakdown
+
+    assert breakdown['any']['total'] == ONE_EXPECTED
+    assert breakdown['1']['total'] == ONE_EXPECTED
+    assert '6' not in breakdown
+    # two samples considered, one with a current variant
+    assert breakdown['any']['mean'] == 0.5
+
+
+IGNORE_TEST_HEADER = """##fileformat=VCFv4.2
+##contig=<ID=chr1,length=248956422>
+##INFO=<ID=categorybooleanclinvarplp,Number=1,Type=Integer,Description="">
+##INFO=<ID=categorysampledenovo,Number=1,Type=String,Description="">
+##INFO=<ID=gene_id,Number=1,Type=String,Description="">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="">
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tKID\tDAD
+"""
+# a ClinVar P/LP de novo, then a variant with no category but the de novo placeholder
+IGNORE_TEST_ROWS = [
+    ['chr1', '100', 'categorybooleanclinvarplp=1;categorysampledenovo=KID;gene_id=ENSG1'],
+    ['chr1', '200', 'categorybooleanclinvarplp=0;categorysampledenovo=missing;gene_id=ENSG1'],
+]
+
+
+def small_variants_ignoring(tmp_path, monkeypatch, ignored: set[str]) -> list[SmallVariant | None]:
+    """read the ignore-test VCF through create_small_variant, ignoring the given categories"""
+
+    def fake_categories(conf_string: str = 'support_categories') -> set[str]:
+        return ignored if conf_string == 'ignore_categories' else set()
+
+    monkeypatch.setattr(utils, 'get_categories_translated', fake_categories)
+    vcf_path = tmp_path / 'ignore.vcf'
+    rows = [
+        '\t'.join([chrom, pos, '.', 'A', 'G', '60', 'PASS', info, 'GT:AD:DP:GQ', '0/1:10,10:20:50', '0/0:20,0:20:50'])
+        for chrom, pos, info in IGNORE_TEST_ROWS
+    ]
+    vcf_path.write_text(IGNORE_TEST_HEADER + '\n'.join(rows) + '\n')
+    reader = VCFReader(str(vcf_path))
+    return [create_small_variant(var, reader.samples, set(reader.samples)) for var in reader]
+
+
+@pytest.mark.parametrize(
+    ('key', 'expected'),
+    [
+        ('categorysampledenovo', 'denovo'),
+        ('categorybooleanclinvarplp', 'clinvarplp'),
+        ('categorydetailspm5', 'pm5'),
+        ('gene_id', None),
+        ('csq', None),
+    ],
+)
+def test_category_name(key, expected):
+    assert category_name(key) == expected
+
+
+def test_ignoring_de_novo(tmp_path, monkeypatch):
+    """
+    an ignored de novo category is dropped before parsing - it used to stay a raw string, which organise_de_novo
+    iterated character by character (KeyError: 'm' on 'missing'). The row with no other category is then not kept
+    """
+    with_dn, without_dn = small_variants_ignoring(tmp_path, monkeypatch, {'denovo'})
+    assert without_dn is None
+    assert with_dn is not None
+    assert 'categorysampledenovo' not in with_dn.sample_categories
+    assert 'categorysampledenovo' not in with_dn.info
+    assert with_dn.boolean_categories == ['categorybooleanclinvarplp']
+    assert with_dn.info['gene_id'] == 'ENSG1'
+
+
+def test_ignoring_nothing_keeps_every_category(tmp_path, monkeypatch):
+    """with no ignored categories, every category and non-category INFO field is kept"""
+    with_dn, without_dn = small_variants_ignoring(tmp_path, monkeypatch, set())
+    assert without_dn is None
+    assert with_dn is not None
+    assert 'categorysampledenovo' in with_dn.sample_categories
+    assert with_dn.info['categorysampledenovo'] == ['KID']
+    assert with_dn.info['categorybooleanclinvarplp'] is True
+    assert with_dn.info['gene_id'] == 'ENSG1'

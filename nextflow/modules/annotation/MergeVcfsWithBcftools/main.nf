@@ -1,15 +1,17 @@
 process MergeVcfsWithBcftools {
+    tag "${cohort}"
     container params.container
 
     input:
         tuple val(cohort), path(vcfs), path(tbis)
-        path ref_genome
+        // the .fai is staged beside the FASTA, where htslib looks for it - otherwise every task rebuilds it
+        tuple path(ref_genome), path(ref_fai)
 
     output:
-        tuple val(cohort), path("${cohort}_merged.vcf.bgz")
+        tuple val(cohort), path("${cohort}_merged.vcf.bgz"), path("${cohort}_merged.vcf.bgz.tbi")
 
     script:
-        def input = (vcfs.collect().size() > 1) ? vcfs.sort{ it.name } : vcfs
+        def input = (vcfs.collect().size() > 1) ? vcfs.sort{ svcf -> svcf.name } : vcfs
         """
         set -euo pipefail
 
@@ -44,6 +46,7 @@ process MergeVcfsWithBcftools {
         	-Oz \
         	--no-version \
         	-o "${cohort}_merged.vcf.bgz" \
+        	-W=tbi \
         	normalised/*.bcf
         """
 }

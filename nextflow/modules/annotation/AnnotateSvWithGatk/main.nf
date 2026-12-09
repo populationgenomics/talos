@@ -1,4 +1,5 @@
 process AnnotateSvWithGatk {
+    tag "${cohort}"
     container params.gatk_container
 
     input:
