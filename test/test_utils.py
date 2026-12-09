@@ -8,6 +8,7 @@ import pytest
 from cyvcf2 import VCFReader
 from mendelbrot.pedigree_parser import PedigreeParser
 
+from talos import utils
 from talos.models import (
     Coordinates,
     ParticipantMeta,
@@ -20,6 +21,8 @@ from talos.models import (
 from talos.static_values import get_granular_date
 from talos.utils import (
     annotate_variant_dates_using_prior_results,
+    category_name,
+    create_small_variant,
     find_comp_hets,
     gather_gene_dict_from_contig,
     generate_summary_stats,
@@ -443,3 +446,77 @@ def test_summary_stats_skip_history_only_variants():
     assert '6' not in breakdown
     # two samples considered, one with a current variant
     assert breakdown['any']['mean'] == 0.5
+
+
+IGNORE_TEST_HEADER = """##fileformat=VCFv4.2
+##contig=<ID=chr1,length=248956422>
+##INFO=<ID=categorybooleanclinvarplp,Number=1,Type=Integer,Description="">
+##INFO=<ID=categorysampledenovo,Number=1,Type=String,Description="">
+##INFO=<ID=gene_id,Number=1,Type=String,Description="">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="">
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tKID\tDAD
+"""
+# a ClinVar P/LP de novo, then a variant with no category but the de novo placeholder
+IGNORE_TEST_ROWS = [
+    ['chr1', '100', 'categorybooleanclinvarplp=1;categorysampledenovo=KID;gene_id=ENSG1'],
+    ['chr1', '200', 'categorybooleanclinvarplp=0;categorysampledenovo=missing;gene_id=ENSG1'],
+]
+
+
+def small_variants_ignoring(tmp_path, monkeypatch, ignored: set[str]) -> list[SmallVariant | None]:
+    """read the ignore-test VCF through create_small_variant, ignoring the given categories"""
+
+    def fake_categories(conf_string: str = 'support_categories') -> set[str]:
+        return ignored if conf_string == 'ignore_categories' else set()
+
+    monkeypatch.setattr(utils, 'get_categories_translated', fake_categories)
+    vcf_path = tmp_path / 'ignore.vcf'
+    rows = [
+        '\t'.join([chrom, pos, '.', 'A', 'G', '60', 'PASS', info, 'GT:AD:DP:GQ', '0/1:10,10:20:50', '0/0:20,0:20:50'])
+        for chrom, pos, info in IGNORE_TEST_ROWS
+    ]
+    vcf_path.write_text(IGNORE_TEST_HEADER + '\n'.join(rows) + '\n')
+    reader = VCFReader(str(vcf_path))
+    return [create_small_variant(var, reader.samples, set(reader.samples)) for var in reader]
+
+
+@pytest.mark.parametrize(
+    ('key', 'expected'),
+    [
+        ('categorysampledenovo', 'denovo'),
+        ('categorybooleanclinvarplp', 'clinvarplp'),
+        ('categorydetailspm5', 'pm5'),
+        ('gene_id', None),
+        ('csq', None),
+    ],
+)
+def test_category_name(key, expected):
+    assert category_name(key) == expected
+
+
+def test_ignoring_de_novo(tmp_path, monkeypatch):
+    """
+    an ignored de novo category is dropped before parsing - it used to stay a raw string, which organise_de_novo
+    iterated character by character (KeyError: 'm' on 'missing'). The row with no other category is then not kept
+    """
+    with_dn, without_dn = small_variants_ignoring(tmp_path, monkeypatch, {'denovo'})
+    assert without_dn is None
+    assert with_dn is not None
+    assert 'categorysampledenovo' not in with_dn.sample_categories
+    assert 'categorysampledenovo' not in with_dn.info
+    assert with_dn.boolean_categories == ['categorybooleanclinvarplp']
+    assert with_dn.info['gene_id'] == 'ENSG1'
+
+
+def test_ignoring_nothing_keeps_every_category(tmp_path, monkeypatch):
+    """with no ignored categories, every category and non-category INFO field is kept"""
+    with_dn, without_dn = small_variants_ignoring(tmp_path, monkeypatch, set())
+    assert without_dn is None
+    assert with_dn is not None
+    assert 'categorysampledenovo' in with_dn.sample_categories
+    assert with_dn.info['categorysampledenovo'] == ['KID']
+    assert with_dn.info['categorybooleanclinvarplp'] is True
+    assert with_dn.info['gene_id'] == 'ENSG1'

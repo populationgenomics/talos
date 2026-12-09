@@ -688,9 +688,8 @@ class Variant:
                 self.new_in_base_panel = True
 
             # now draw the rest of the owl
-            self.new_panels.update(
-                {f'{sample.metadata.panel_details[pid]}({pid})' for pid in new_panels.intersection(match_ids)},
-            )
+            names = report_variant.panels.matched | report_variant.panels.forced
+            self.new_panels.update({f'{names[pid]}({pid})' for pid in new_panels.intersection(match_ids)})
 
         # Summaries CSQ strings
         if isinstance(self.var_data, SmallVariant):

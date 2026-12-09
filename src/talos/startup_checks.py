@@ -104,7 +104,7 @@ SCHEMA_OPTIONAL = {
     },
     'HPOFlagging': {
         'semantic_match': bool,
-        'min_similarity': float,
+        'max_ancestor_descendants': int,
     },
 }
 

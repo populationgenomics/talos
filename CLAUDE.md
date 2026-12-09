@@ -89,7 +89,8 @@ Two spines, deliberately distinct — get this wrong and processes silently stal
 - `ch_meta` — **one row per cohort**: `[cohort, meta]`, `meta` being the cohort row Map from `TALOS_PIPELINE` (file
   columns already resolved to Paths or `[]`, plus `analysis_dir`, `report_dir`, `has_sv`). Read fields by name
   (`meta.pedigree`); `ch_ctx = UnifiedPanelAppParser.out.join(ch_meta)` → `[cohort, panelapp, meta]` feeds most stages
-- `ch_shards` — **one row per annotated shard**: `[cohort, vcf]`
+- `ch_shards` — **one row per annotated shard**: `[cohort, vcf]`, with `ch_shard_counts` (`[cohort, n]`) alongside,
+  so per-cohort gathers use `groupKey(cohort, n)` and release each cohort as soon as its own shards are done
 
 Fanning per-cohort metadata across shards uses `combine(..., by: 0)`, never `join` (a join matches
 one shard and strands the rest). Absent optional inputs are represented by an empty list `[]` (an

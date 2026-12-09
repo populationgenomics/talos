@@ -61,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * The `ValidateMOI` SV gnomAD filters (`gnomad_sv_max_af`, `dominant_gnomad_sv_max_af`) never filtered anything, as they read a gnomAD v2.1 field name. They now read the labelled SV VCF's `gnomad_sv_AF` (SVAFotate `Max_AF`)
   * The report never showed an SV's gnomAD frequency or link, for the same reason. It now shows the AF, linked to the gnomAD v4 browser (`dataset=gnomad_sv_r4`) when SVAFotate found a qualifying gnomAD match
   * The labelled SV VCF header declared every raw INFO field of the annotated input, though records only carry the curated set. It now declares only the curated fields, each with a description
+  * HPO-to-panel matching missed many ancestor terms. Ancestors reached through a second parent, and the ontology root, were dropped, so participants weren't matched to every panel their phenotypes justified (about half of all HPO terms lost an ancestor). Every ancestor is now used
+  * `params.vcf_split_n` had no effect: every contig was annotated as one shard. Contig lengths were read from the VCF's tbi, which doesn't hold them. `preparation.nf` now writes the reference index (`<ref_genome>.fai`) alongside the FASTA if it's missing, and the scatter takes contig lengths from it. Every `bcftools -f` step (normalisation, merging, `csq`, mito and ClinVar annotation) now stages the index beside the FASTA, instead of each task re-indexing the whole FASTA. Runs fail if it's absent, so re-run `preparation.nf` once
+  * Per-cohort gathers (the shard manifest and the labelled-shard concat) waited for every cohort's shards. Each cohort now moves on once its own shards are done, and a cohort failing no longer stops the others getting a manifest, which had made the next run annotate them all over again
+  * Ignoring the de novo category (`ignore_categories = ['denovo']`) crashed `ValidateMOI` on the first labelled variant. Ignored categories are now dropped before any are parsed
+  * A `shards` input whose directory holds no `*.${params.input_vcf_extension}` files now fails the run instead of silently dropping the cohort
 
 ## Removed
 

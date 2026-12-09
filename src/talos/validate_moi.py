@@ -281,7 +281,7 @@ def count_families(pedigree: PedigreeParser) -> dict:
         trios = [
             member
             for member in family_members
-            if member.is_affected and member.mother_id is not None and member.father_id is not None
+            if member.is_affected and member.mother_id not in (0, None) and member.father_id not in (0, None)
         ]
 
         # count family size, based only on samples in the variant data

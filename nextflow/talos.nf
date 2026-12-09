@@ -25,6 +25,8 @@ workflow TALOS {
 		ch_meta
 		// one entry per annotated shard: [cohort, vcf]
 		ch_shards
+		// one entry per cohort: [cohort, n] - the number of ch_shards entries for that cohort
+		ch_shard_counts
 		// one entry per cohort with SV data: [cohort, vcf, tbi]
 		ch_sv_annotated
 
@@ -102,10 +104,14 @@ workflow TALOS {
         ch_clinvar_pm5,
     )
 
-    // gather the labelled shards back to one VCF per cohort
+    // gather the labelled shards back to one VCF per cohort. groupKey carries the cohort's shard count, so each
+    // cohort moves on as soon as its own last shard is labelled - a bare groupTuple waits for every cohort's shards
     ConcatLabelledVcfs(
         RunSmallFiltering.out
-            .groupTuple(by: 0)
+            .combine(ch_shard_counts, by: 0)
+            .map { cohort, vcf, idx, n -> tuple(groupKey(cohort, n), vcf, idx) }
+            .groupTuple()
+            .map { key, vcfs, indexes -> tuple(key.getGroupTarget(), vcfs, indexes) }
             .join(ch_meta)
             .map { cohort, vcfs, indexes, meta -> tuple(cohort, vcfs, indexes, meta.analysis_dir) },
     )

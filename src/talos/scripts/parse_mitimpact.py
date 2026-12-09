@@ -54,7 +54,7 @@ def main(input_mitimpact: str, output: str):
                 }
 
                 # write that content as a String
-                content_string = ';'.join('{k}={v}' for k, v in content.items())
+                content_string = ';'.join(f'{k}={v}' for k, v in content.items())
 
                 out.write(f'{chrom}\t{pos}\t.\t{ref}\t{alt}\t60\tPASS\t{content_string}\n')
 

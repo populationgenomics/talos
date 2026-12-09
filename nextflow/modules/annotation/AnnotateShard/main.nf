@@ -25,7 +25,8 @@ process AnnotateShard {
         // optional SpliceAI2 scores - [] when absent
         path spliceai2_zip
         path gff3
-        path reference
+        // the .fai is staged beside the FASTA, where htslib looks for it - otherwise every task rebuilds it
+        tuple path(reference), path(reference_fai)
 
     output:
         tuple val(cohort), path("${full_bcf.simpleName}_csq.vcf.bgz"), path("${full_bcf.simpleName}_csq.vcf.bgz.tbi")

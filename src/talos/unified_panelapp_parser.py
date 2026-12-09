@@ -16,7 +16,6 @@ import networkx as nx
 import pendulum
 from loguru import logger
 from mendelbrot.pedigree_parser import PedigreeParser
-from networkx import dfs_successors
 from networkx.exception import NetworkXError
 from obonet import read_obo
 
@@ -150,11 +149,11 @@ def match_hpos_to_panels(
     # for each term chase it back to the HPO ontology root
     # if there are any hits between the HPO chain and a panel HPO, retain that connection
     for hpo_string in all_hpos:
-        # identify all HPO terms back to the ontology root
+        # the term and every ancestor back to the ontology root. obonet edges run child -> parent, so a node's
+        # graph descendants are its ontology ancestors. Not dfs_successors: its keys are only the nodes which
+        # discovered a new node, so an ancestor reached via a second parent path, or the root, was dropped
         try:
-            successor_hpo_terms = set(dfs_successors(hpo_graph, hpo_string))
-
-            for hpo_term in successor_hpo_terms:
+            for hpo_term in nx.descendants(hpo_graph, hpo_string) | {hpo_string}:
                 if hpo_term in panel_per_hpo:
                     hpo_to_panels[hpo_string].update(panel_per_hpo[hpo_term])
         except (KeyError, NetworkXError):

@@ -32,7 +32,8 @@ process NormaliseVcf {
     // with threaded compression - deflate is most of this task's runtime, not norm itself
     input:
         tuple val(cohort), path(vcf), path(tbi), val(region), path(pedigree)
-        path ref_genome
+        // the .fai is staged beside the FASTA, where htslib looks for it - otherwise every task rebuilds it
+        tuple path(ref_genome), path(ref_fai)
 
     output:
         tuple val(cohort), path("*_normalised.bcf"), path("*_normalised.bcf.csi"), path("*_sites.vcf.bgz")

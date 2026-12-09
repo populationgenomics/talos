@@ -11,6 +11,7 @@ The data prepared in this workflow is:
   a JSON codon map for PM5, and the same "all decisions" VCF encoded as an echtvar zip
 - Mane data, downloaded and reformatted
 - BED file representing ROI for all Ensembl genes
+- The reference FASTA index (.fai), saved alongside the FASTA rather than in processed_annotations
 - Optional: AlphaGenome AVI SNV scores, encoded for echtvar (only if params.avi_snv is present)
 - Optional: SpliceAI2 precomputed SNV and indel scores, encoded for echtvar (only if params.spliceai2_echtvar is set)
 
@@ -30,6 +31,7 @@ include { EncodeAlphaMissense } from './nextflow/modules/prep/EncodeAlphaMissens
 include { EncodeClinvarEchtvar } from './nextflow/modules/prep/EncodeClinvarEchtvar/main'
 include { EncodeMitimpact } from './nextflow/modules/prep/EncodeMitimpact/main'
 include { EncodeMitotip } from './nextflow/modules/prep/EncodeMitotip/main'
+include { IndexReference } from './nextflow/modules/prep/IndexReference/main'
 include { MakeClinvarbitrationPm5 } from './nextflow/modules/prep/MakeClinvarbitrationPm5/main'
 include { ResummariseRawSubmissions } from './nextflow/modules/prep/ResummariseRawSubmissions/main'
 include { ParseManeIntoJson } from './nextflow/modules/prep/ParseManeIntoJson/main'
@@ -39,6 +41,18 @@ workflow {
     def timestamp = new java.util.Date().format('yyyy-MM')
 
     ch_gff = channel.fromPath(params.ensembl_gff, checkIfExists: true)
+
+    // index the reference FASTA, once, writing <fasta>.fai next to it. Annotation reads the contig lengths from it
+    // to split VCFs into scatter regions
+    // ch_ref_genome is [fasta, fai] for the bcftools steps, which stage the index beside the FASTA
+    def ref_genome = file(params.ref_genome, checkIfExists: true)
+    def ref_fai = file("${params.ref_genome}.fai")
+    if (ref_fai.exists()) {
+        ch_ref_genome = channel.value(tuple(ref_genome, ref_fai))
+    } else {
+        IndexReference(ref_genome, ref_genome.parent)
+        ch_ref_genome = IndexReference.out.map { fai -> tuple(ref_genome, fai) }.first()
+    }
 
     // generate the AlphaMissense HT - long running, stored in a separate folder
     if (!file(params.alphamissense_zip).exists()) {
@@ -61,10 +75,9 @@ workflow {
             if (avi_echtvar.extension != 'zip') {
                 error("params.avi_snv_echtvar must end in .zip, not ${params.avi_snv_echtvar}")
             }
-            def ref_fai = file("${params.ref_genome}.fai")
             AVI_ECHTVAR(
                 file(params.avi_snv, checkIfExists: true),
-                file(params.ref_genome, checkIfExists: true),
+                ref_genome,
                 ref_fai.exists() ? ref_fai : [],
                 avi_echtvar.parent,
                 avi_echtvar.baseName,
@@ -129,12 +142,10 @@ workflow {
             timestamp,
         )
 
-        ch_ref_fa = channel.fromPath(params.ref_genome, checkIfExists: true)
-
         // annotate the SNV VCF using BCFtools
         AnnotateClinvarWithBcftools(
             ResummariseRawSubmissions.out.vcf,
-            ch_ref_fa,
+            ch_ref_genome,
             ch_gff,
         )
 

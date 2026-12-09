@@ -39,7 +39,12 @@ workflow TALOS_PIPELINE {
 	}
 
 	ch_gff = channel.fromPath(params.ensembl_gff, checkIfExists: true).first()
-	ch_ref_genome = channel.fromPath(params.ref_genome, checkIfExists: true).first()
+	// [fasta, fai] - every bcftools step stages the index beside the FASTA, and the scatter reads contig lengths from it
+	def ref_fai = file("${params.ref_genome}.fai")
+	if (!ref_fai.exists()) {
+		error("The reference index ${ref_fai} is missing, run preparation.nf to create it")
+	}
+	ch_ref_genome = channel.value(tuple(file(params.ref_genome, checkIfExists: true), ref_fai))
 	ch_mane = channel.fromPath(params.mane_json, checkIfExists: true).first()
 
 	// `sv` is a raw joint-call to annotate, `sv_annotated` an already annotated one (e.g. GATK-SV output) that
@@ -103,6 +108,7 @@ workflow TALOS_PIPELINE {
 		ch_ref_genome,
 		ch_talos_meta,
 		ANNOTATION.out.shards,
+		ANNOTATION.out.shard_counts,
 		SV_ANNOTATION.out.annotated.mix(ch_sv_preannotated),
 	)
 

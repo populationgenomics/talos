@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import networkx as nx
 import pytest
 from obonet import read_obo
 
@@ -87,6 +88,53 @@ def test_match_hpos_to_panels(fake_obo_path):
         'HP:4': {1, 2},
         'HP:7a': {1, 2, 5},
     }
+
+
+def test_match_hpos_to_panels_diamond():
+    """
+    every ancestor is reached, including those only reachable through a second parent, and the root.
+    edges run child -> parent, as obonet builds them:
+
+        HP:root
+           |
+        HP:top
+         /    \\
+    HP:left  HP:right
+         \\    /
+        HP:leaf
+    """
+    hpo_graph = nx.MultiDiGraph()
+    hpo_graph.add_edges_from(
+        [
+            ('HP:leaf', 'HP:left'),
+            ('HP:leaf', 'HP:right'),
+            ('HP:left', 'HP:top'),
+            ('HP:right', 'HP:top'),
+            ('HP:top', 'HP:root'),
+        ],
+    )
+    hpo_panel_map = {
+        1: [HpoTerm(id='HP:leaf', label='')],
+        2: [HpoTerm(id='HP:left', label='')],
+        3: [HpoTerm(id='HP:right', label='')],
+        4: [HpoTerm(id='HP:top', label='')],
+        5: [HpoTerm(id='HP:root', label='')],
+    }
+
+    result = match_hpos_to_panels(hpo_panel_map, all_hpos={'HP:leaf', 'HP:right', 'HP:root'}, hpo_graph=hpo_graph)
+
+    assert result == {
+        'HP:leaf': {1, 2, 3, 4, 5},
+        'HP:right': {3, 4, 5},
+        'HP:root': {5},
+    }
+
+
+def test_match_hpos_to_panels_unknown_term():
+    """a term absent from the graph is skipped, not raised"""
+    hpo_graph = nx.MultiDiGraph([('HP:1', 'HP:2')])
+    hpo_panel_map = {1: [HpoTerm(id='HP:2', label='')]}
+    assert match_hpos_to_panels(hpo_panel_map, all_hpos={'HP:missing', 'HP:1'}, hpo_graph=hpo_graph) == {'HP:1': {1}}
 
 
 def test_match_participants_to_panels():

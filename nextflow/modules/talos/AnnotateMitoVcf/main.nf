@@ -4,7 +4,8 @@ process AnnotateMitoVcf {
 
     input:
         tuple val(cohort), path(vcf), path(panelapp_data), path(pedigree), path(talos_config), path(mitimpact), path(mitotip)
-        path ref_fa
+        // the .fai is staged beside the FASTA, where htslib looks for it - otherwise every task rebuilds it
+        tuple path(ref_fa), path(ref_fai)
         path gff3
         path clinvar_zip
 

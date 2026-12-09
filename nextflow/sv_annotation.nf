@@ -97,7 +97,7 @@ workflow SV_ANNOTATION {
 
     if (!file(params.ref_dict).exists()) {
         CreateSequenceDictionary(
-            ch_ref_genome.combine(ch_work_pending).map { ref_fa, _cohort, _vcf, _tbi, _pedigree -> ref_fa },
+            ch_ref_genome.combine(ch_work_pending).map { ref_fa, _ref_fai, _cohort, _vcf, _tbi, _pedigree -> ref_fa },
         )
         ch_ref_dict = CreateSequenceDictionary.out.first()
     } else {

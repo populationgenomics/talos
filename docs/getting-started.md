@@ -21,7 +21,7 @@ given extra resource allocations:
 
 Honorable mentions:
 
-`params.vcf_split_n` (default: `2500000`) is the target number of records per scatter region. Regions are derived from the VCF index (no physical split pass); each annotation task then reads only its region from the input VCF. For datasets with very high sample counts, reducing this value will create more regions, better for the parallelised annotation and filtering workflow. Setting it to `0` disables the scatter entirely.
+`params.vcf_split_n` (default: `2500000`) is the target number of records per scatter region. Regions are derived from the VCF index and the reference index (`<ref_genome>.fai`, written by `preparation.nf`), with no physical split pass; each annotation task then reads only its region from the input VCF. For datasets with very high sample counts, reducing this value will create more regions, better for the parallelised annotation and filtering workflow. Setting it to `0` disables the scatter entirely.
 
 ---
 

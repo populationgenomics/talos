@@ -159,6 +159,17 @@ def generator_chunks(generator, size):
         yield list(chain([first], islice(iterator, size - 1)))
 
 
+CATEGORY_PREFIXES = ('categoryboolean', 'categorysample', 'categorydetails')
+
+
+def category_name(key: str) -> str | None:
+    """The category name in a lower-cased INFO key (categorysampledenovo -> denovo), None if it isn't a category."""
+    for prefix in CATEGORY_PREFIXES:
+        if key.startswith(prefix):
+            return key.removeprefix(prefix)
+    return None
+
+
 @cache
 def get_categories_translated(conf_string: str = 'support_categories') -> set[str]:
     """One central method to parse categories from config."""
@@ -589,17 +600,12 @@ def create_small_variant(
     # optionally - ignore some categories from this analysis. Super flexible, lower case and a translated version.
     ignored_categories = get_categories_translated('ignore_categories')
 
-    # set the class attributes - skipping over categories we've chosen to ignore
-    boolean_categories = [
-        key
-        for key in info
-        if key.startswith('categoryboolean') and key.replace('categoryboolean', '') not in ignored_categories
-    ]
-    sample_categories = [
-        key
-        for key in info
-        if key.startswith('categorysample') and key.replace('categorysample', '') not in ignored_categories
-    ]
+    # drop ignored categories before any are parsed. Left in place, an ignored categorysample value is never split
+    # from its raw string, and organise_de_novo would iterate that string's characters as sample IDs
+    info = {key: value for key, value in info.items() if category_name(key) not in ignored_categories}
+
+    boolean_categories = [key for key in info if key.startswith('categoryboolean')]
+    sample_categories = [key for key in info if key.startswith('categorysample')]
 
     # overwrite with true booleans
     for cat in boolean_categories:

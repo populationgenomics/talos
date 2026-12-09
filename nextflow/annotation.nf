@@ -34,7 +34,7 @@ include { NormaliseVcf } from './modules/annotation/NormaliseVcf/main'
 include { WriteShardManifest } from './modules/annotation/WriteShardManifest/main'
 
 
-// read a cohort's shard manifest and return [cohort, shard] tuples for every listed shard.
+// read a cohort's shard manifest and return the Path of every listed shard.
 // The manifest - never a directory glob - decides which shards are consumed, so shards left
 // behind by an earlier annotation run (e.g. with a different vcf_split_n) are never double-counted
 def shardsFromManifest(cohort, dir, manifest, source) {
@@ -55,7 +55,7 @@ def shardsFromManifest(cohort, dir, manifest, source) {
         if (!shard.exists()) {
             error("Manifest for ${cohort} lists ${name}, but it is missing from ${dir}")
         }
-        tuple(cohort, shard)
+        shard
     }
 }
 
@@ -63,6 +63,7 @@ def shardsFromManifest(cohort, dir, manifest, source) {
 workflow ANNOTATION {
 	take:
 		ch_gff
+		// [fasta, fai]
 		ch_ref_genome
 		// one entry per cohort: [cohort, path, type, pedigree, annotated_dir] - the input is cut down to the
 		// pedigree's samples as it is normalised. annotated_dir is where this cohort's annotation products are published
@@ -103,13 +104,15 @@ workflow ANNOTATION {
         pending:  true
     }
 
-    ch_complete_shards = ch_reuse_branched.complete.flatMap { row ->
+    // [cohort, [shards]] - each manifest is read once, feeding both the shards and the cohort's shard count
+    ch_complete = ch_reuse_branched.complete.map { row ->
         def cohort = row[0]
         def dir = file(row[4])
         def manifest = dir.resolve("${cohort}_manifest.json")
         println "Annotated shards for ${cohort} already exist (${manifest}), skipping annotation"
-        shardsFromManifest(cohort, dir, manifest, row[1])
+        tuple(cohort, shardsFromManifest(cohort, dir, manifest, row[1]))
     }
+    ch_complete_shards = ch_complete.flatMap { cohort, shards -> shards.collect { shard -> tuple(cohort, shard) } }
 
     ch_inputs_branched = ch_reuse_branched.pending.branch { row ->
         shards: row[2] == 'shards'
@@ -118,10 +121,15 @@ workflow ANNOTATION {
     }
 
     // Process shards - a pre-split joint-called VCF (e.g. a callset divided by Contigs)
-    ch_from_shards = ch_inputs_branched.shards.flatMap { cohort, path, _type, _pedigree, _annotated_dir ->
+    // an empty glob would otherwise drop the cohort silently - no shards, no manifest, no report
+    ch_shard_inputs = ch_inputs_branched.shards.map { cohort, path, _type, _pedigree, _annotated_dir ->
         def vcfs = files("${path}/*.${params.input_vcf_extension}")
-        vcfs.collect { vcf -> tuple(cohort, vcf) }
+        if (!vcfs) {
+            error("Cohort ${cohort}: no *.${params.input_vcf_extension} files in ${path}")
+        }
+        tuple(cohort, vcfs)
     }
+    ch_from_shards = ch_shard_inputs.flatMap { cohort, vcfs -> vcfs.collect { vcf -> tuple(cohort, vcf) } }
 
     // Entrypoint for single-sample VCFs which are merged then annotated within the workflow
     ch_vcf_dir_inputs = ch_inputs_branched.vcf_dir.map { cohort, path, _type, _pedigree, _annotated_dir ->
@@ -158,15 +166,26 @@ workflow ANNOTATION {
     // Use the index of the input VCF to derive approximately density-weighted intervals to scatter over, then
     // fan the whole VCF out across them - each NormaliseVcf task reads only its region's blocks through the tbi
     if ((params.vcf_split_n ?: 0) > 0) {
-        MakeScatterRegions(ch_whole_vcfs.map { cohort, _vcf, tbi -> tuple(cohort, tbi) })
+        // contig lengths come from the reference index, which preparation.nf writes alongside the FASTA
+        MakeScatterRegions(
+            ch_whole_vcfs.map { cohort, _vcf, tbi -> tuple(cohort, tbi) },
+            ch_ref_genome.map { _ref_fa, ref_fai -> ref_fai },
+        )
         ch_regions = MakeScatterRegions.out
             .splitText(elem: 1)
             .map { cohort, region -> tuple(cohort, region.trim()) }
         // combine (not join) - every region row repeats that cohort's vcf+tbi
         ch_vcfs = ch_whole_vcfs.combine(ch_regions, by: 0)
+        // one shard per region line, exactly as splitText emits them
+        ch_whole_vcf_counts = MakeScatterRegions.out.map { cohort, regions -> tuple(cohort, regions.countLines() as int) }
     } else {
         ch_vcfs = ch_whole_vcfs.map { cohort, vcf, tbi -> tuple(cohort, vcf, tbi, 'all') }
+        ch_whole_vcf_counts = ch_whole_vcfs.map { cohort, _vcf, _tbi -> tuple(cohort, 1) }
     }
+
+    // [cohort, n] - how many shards each newly annotated cohort produces. Each scatter row is one NormaliseVcf
+    // and one AnnotateShard task, so this is known before any shard is annotated
+    ch_new_shard_counts = ch_whole_vcf_counts.mix(ch_shard_inputs.map { cohort, vcfs -> tuple(cohort, vcfs.size()) })
 
     // mix in pre-sharded inputs - streamed whole ('all'), so no index is needed ([] stages nothing)
     ch_all_vcfs = ch_vcfs.mix(
@@ -201,10 +220,16 @@ workflow ANNOTATION {
 
     // gather each cohort's shard names into a manifest, alongside the input identity and split
     // setting - the manifest existence check above reads this on the next run, and it names
-    // exactly the shards to consume, so no directory globbing is ever needed
+    // exactly the shards to consume, so no directory globbing is ever needed.
+    // groupKey carries the cohort's shard count, so its manifest is written as soon as its last shard is annotated.
+    // A bare groupTuple waits for every cohort's shards: one cohort failing would leave the finished ones with no
+    // manifest, and the next run would annotate them all over again. The key is unwrapped straight after grouping
     ch_shard_names = AnnotateShard.out
         .map { cohort, vcf, _tbi -> tuple(cohort, vcf.name) }
-        .groupTuple(by: 0)
+        .combine(ch_new_shard_counts, by: 0)
+        .map { cohort, name, n -> tuple(groupKey(cohort, n), name) }
+        .groupTuple()
+        .map { key, names -> tuple(key.getGroupTarget(), names) }
     WriteShardManifest(
         ch_shard_names.join(ch_reuse_branched.pending.map { cohort, path, type, _pedigree, annotated_dir ->
             tuple(cohort, path, type, annotated_dir)
@@ -215,4 +240,6 @@ workflow ANNOTATION {
         // one entry per shard, as [cohort, vcf], newly annotated and reused alike - the per-run workflow keeps the scatter open.
         // The index is dropped here: the per-run workflow streams every shard whole, so it never needs one
     	shards = AnnotateShard.out.map { cohort, vcf, _tbi -> tuple(cohort, vcf) }.mix(ch_complete_shards)
+    	// one entry per cohort, as [cohort, n] - how many entries `shards` carries for that cohort
+    	shard_counts = ch_new_shard_counts.mix(ch_complete.map { cohort, shards -> tuple(cohort, shards.size()) })
 }

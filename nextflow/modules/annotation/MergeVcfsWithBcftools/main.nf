@@ -4,7 +4,8 @@ process MergeVcfsWithBcftools {
 
     input:
         tuple val(cohort), path(vcfs), path(tbis)
-        path ref_genome
+        // the .fai is staged beside the FASTA, where htslib looks for it - otherwise every task rebuilds it
+        tuple path(ref_genome), path(ref_fai)
 
     output:
         tuple val(cohort), path("${cohort}_merged.vcf.bgz"), path("${cohort}_merged.vcf.bgz.tbi")
