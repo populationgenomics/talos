@@ -406,9 +406,13 @@ def main(vcf_path: str, panelapp_path: str, pedigree: str, vcf_out: str):
             # SVs predicted to cause LOF by SvAnnotate
             # we doublecheck here as the initial assignment of lof and bnd was at the variant level, and now we're
             # splitting out per gene
-            variant.INFO['categorybooleansv1'] = int(not is_region and bool(info['lof'])) if gene_id in info['lof_ensg'] else 0
+            variant.INFO['categorybooleansv1'] = (
+                int(not is_region and bool(info['lof'])) if gene_id in info['lof_ensg'] else 0
+            )
             # second category introduced - exonic breakends
-            variant.INFO['categorybooleanbnd'] = int(not is_region and bool(info['bnd'])) if gene_id in info['bnd_ensg'] else 0
+            variant.INFO['categorybooleanbnd'] = (
+                int(not is_region and bool(info['bnd'])) if gene_id in info['bnd_ensg'] else 0
+            )
             variant.INFO['categorybooleanregulatorycnv'] = int(is_region)
             writer.write_record(writer.variant_from_string(str(variant).rstrip('\n')))
             kept += 1
