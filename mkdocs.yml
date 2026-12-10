@@ -69,6 +69,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
+  - Migrating to 13.0.0: Migration-13.md
   - User Guide:
       - Features: features.md
       - Pedigree & Phenotypes: Pedigree.md
