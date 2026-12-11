@@ -15,7 +15,9 @@ products, the Talos config, and the Nextflow config. Most of these changes are m
 substantial private changes to the config files, you will be able to pull the latest default config and workflow files 
 provided, and hit the ground running.
 
-Your cohort inputs (VCFs, pedigrees, the input TSV) and your history JSONs carry over unchanged.
+Your cohort inputs (VCFs, pedigrees, the input TSV) and your history JSONs carry over unchanged. Depending on the exact 
+Talos version you are migrating from you may have needed 'asset' files (e.g. `nextflow/assets/NO_FILE`) to indicate empty
+fields in your input TSV. These are no longer required - an empty or missing field is parsed as an absent input. 
 
 To migrate a local deployent, work through the steps below in order. Each step names the files or settings it touches.
 
