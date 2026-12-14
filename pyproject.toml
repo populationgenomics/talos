@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name='talos'
 description='Centre for Population Genomics Variant Prioritisation'
 readme = "README.md"
-version="13.0.1"
+version="13.0.0"
 
 requires-python = ">=3.13,<3.15"
 
