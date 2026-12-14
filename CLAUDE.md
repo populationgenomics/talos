@@ -25,7 +25,7 @@ It carries the Python package, bcftools/htslib, echtvar and SVAFotate; only GATK
 elsewhere, from a public image (`params.gatk_container`). The tag must match `params.container`:
 
 ```bash
-docker build -t talos:13.0.0 .
+docker build -t talos:13.0.1 .
 ```
 
 Nextflow entrypoints (all take `-c nextflow.config`):
@@ -157,5 +157,5 @@ call before adding a key; don't assume the section matches the module.
 ## Conventions
 
 Ruff, line length 120, **single quotes**, broad rule set (see `[tool.ruff.lint]`). Logging is `loguru`. Data models are pydantic v2.
-Python is pinned to `>=3.10,<3.13`. Update `CHANGELOG.md` under the
+Python is pinned to `>=3.13,<3.15`. Update `CHANGELOG.md` under the
 `<!--latest-start-->`/`<!--latest-end-->` markers — `docs/index.md` includes that span verbatim.

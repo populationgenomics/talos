@@ -1,13 +1,8 @@
 # The single Talos image - the Python package, bcftools/htslib, echtvar, and SVAFotate.
 #
-# SVAFotate used to be built as a separate image because its dependency stack could not be
-# reconciled with Hail's. Hail is no longer a dependency, but then the dependency constraint
-# was python < 3.12
-# As a result SVAFotate has been forked and rewritten, we install that version.
-#
-# build with "docker build -t talos:13.0.0 ."
+# build with "docker build -t talos:13.0.1 ."
 
-FROM python:3.12-slim-trixie AS base
+FROM python:3.13-slim-trixie AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 

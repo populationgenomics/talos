@@ -140,8 +140,8 @@ replace = 'version="{new_version}"'
 
 [[tool.bumpversion.files]]
 filename = "Dockerfile"
-search = "VERSION={current_version}"
-replace = "VERSION={new_version}"
+search = "{current_version}"
+replace = "{new_version}"
 
 [[tool.bumpversion.files]]
 filename = "nextflow.config"
