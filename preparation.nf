@@ -182,9 +182,11 @@ workflow {
 
     String current_panelapp = "${params.processed_annotations}/panelapp_${timestamp}.json"
 
+    // optional Talos config: without it the download uses the default PanelApp endpoint, panel, and timezone
     if (!file(current_panelapp).exists()) {
         DownloadPanelApp(
             timestamp,
+            params.talos_config ? file(params.talos_config, checkIfExists: true) : [],
         )
     }
 }

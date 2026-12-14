@@ -1,3 +1,7 @@
+# change this timezone string to any valid timezone (import zoneinfo;zoneinfo.available_timezones())
+# this will affect the category/phenotype label dates in the python application, but not the Nextflow folder names
+timezone = 'Australia/Brisbane'
+
 [GeneratePanelData]
 default_panel = 137
 forced_panels = [99]

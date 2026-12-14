@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--changelog-start-->
 <!--latest-start-->
 
+[13.0.1]
+
+## Added
+
+  * Top-level `timezone` config key (any `zoneinfo` name, default `Australia/Brisbane`), used for every date Talos writes into results, PanelApp data and the report (e.g. category and phenotype-match dates), instead of a hard-coded Brisbane clock. Nextflow output folder names (`_analysis_YYYYMMDD`, `panelapp_YYYY-MM.json`) still use the executor's local date
+  * `preparation.nf` takes an optional `--talos_config`, staged into `DownloadPanelApp`. The download then uses that config's `timezone`, and its `GeneratePanelData.panelapp` endpoint and `default_panel`, instead of the defaults (PanelApp Aus, panel 137)
+
 [13.0.0]
 
 ## Added
