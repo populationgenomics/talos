@@ -37,7 +37,7 @@ This README documents the parameters used in the nextflow configuration file. So
 
 ## CPG entrypoint
 
-Only `cpg_main.nf` reads these, and there all but `metamist` and `metamist_wait_minutes` are required. `main.nf` ignores them. See
+Only `cpg_main.nf` reads these, and there all but `metamist`, `metamist_wait_minutes`, `arGuid` and `dataset` are required. `main.nf` ignores them. See
 [CPG Deployment](CpgDeployment.md).
 
 | **Parameter**     | **Description**                                                                                                                  |
@@ -48,6 +48,8 @@ Only `cpg_main.nf` reads these, and there all but `metamist` and `metamist_wait_
 | `talos_config`    | The CPG `talos.toml`. Its `[cohorts.<dataset>]` sections are merged into each cohort's config                                    |
 | `metamist`        | Optional, default `false`. Register each cohort's results JSON (`aip-results`) and HTML report (`aip-report`) in Metamist      |
 | `metamist_wait_minutes` | Optional, default `30`. How long registration waits for each published file                                              |
+| `arGuid`        | Optional. The analysis-runner GUID. If set, every task gets the resource labels `ar-guid`, `dataset` and `compute-category: nextflow` |
+| `dataset`       | Optional. The analysis-runner dataset, used as the `dataset` resource label when `arGuid` is set                          |
 
 ## Structural Variant annotation
 

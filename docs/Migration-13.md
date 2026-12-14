@@ -6,18 +6,18 @@ clear that containerised Hail was a poor use of the technology, and the required
 back were huge bottlenecks. A secondary impact was that CPG and non-CPG sites were using different versions of the same
 application, so multiple interfaces needed to be maintained.
 
-Talos 13 is a ground-up rewrite. This version runs an annotation and labelling pipeline entirely in VCF format, 
+Talos 13 is a ground-up rewrite. This version runs an annotation and labelling pipeline entirely in VCF format,
 scattering work to reduce resource requirements, and enable massive speed boosts. An additional benefit is that without
 the Hail/Java stack, the required container is ~80% smaller.
 
 Nearly every part of a <=12.x deployment is affected: container, large files, prepared data, annotated intermediate
-products, the Talos config, and the Nextflow config. Most of these changes are minor, and if you haven't made 
-substantial private changes to the config files, you will be able to pull the latest default config and workflow files 
+products, the Talos config, and the Nextflow config. Most of these changes are minor, and if you haven't made
+substantial private changes to the config files, you will be able to pull the latest default config and workflow files
 provided, and hit the ground running.
 
-Your cohort inputs (VCFs, pedigrees, the input TSV) and your history JSONs carry over unchanged. Depending on the exact 
+Your cohort inputs (VCFs, pedigrees, the input TSV) and your history JSONs carry over unchanged. Depending on the exact
 Talos version you are migrating from you may have needed 'asset' files (e.g. `nextflow/assets/NO_FILE`) to indicate empty
-fields in your input TSV. These are no longer required - an empty or missing field is parsed as an absent input. 
+fields in your input TSV. These are no longer required - an empty or missing field is parsed as an absent input.
 
 To migrate a local deployent, work through the steps below in order. Each step names the files or settings it touches.
 
@@ -25,8 +25,8 @@ To migrate a local deployent, work through the steps below in order. Each step n
 
 ## 1. Rebuild or pull the container
 
-The 12.x image is not compatible with 13.0.0. The new image drops Hail and Java, moves to Python 3.12, and adds echtvar 
-and a rewritten SVAFotate. One image now runs every process. GATK SVAnnotate still runs from the public 
+The 12.x image is not compatible with 13.0.0. The new image drops Hail and Java, moves to Python 3.12, and adds echtvar
+and a rewritten SVAFotate. One image now runs every process. GATK SVAnnotate still runs from the public
 `broadinstitute/gatk` image.
 
 **Option A: pull the published image**
