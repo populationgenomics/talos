@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Top-level `timezone` config key (any `zoneinfo` name, default `Australia/Brisbane`), used for every date Talos writes into results, PanelApp data and the report (e.g. category and phenotype-match dates), instead of a hard-coded Brisbane clock. Nextflow output folder names (`_analysis_YYYYMMDD`, `panelapp_YYYY-MM.json`) still use the executor's local date
   * `preparation.nf` takes an optional `--talos_config`, staged into `DownloadPanelApp`. The download then uses that config's `timezone`, and its `GeneratePanelData.panelapp` endpoint and `default_panel`, instead of the defaults (PanelApp Aus, panel 137)
 
+## CPG only
+
+  * `params.arGuid` and `params.dataset`. With `arGuid` set, every task is given the resource labels `ar-guid`, `dataset` and `compute-category: nextflow`, for billing. Unset, no labels are applied
+
 [13.0.0]
 
 In effect, this change is a complete revision of the original tool and pipeline. Please read the release notes/change log in full.
@@ -47,7 +51,6 @@ In effect, this change is a complete revision of the original tool and pipeline.
   * `cpg_main.nf`, a second entrypoint over `TALOS_PIPELINE`. It takes Metamist cohort IDs (`--cohort_ids`, `--access_level`, `--sequencing_type`, `--talos_config`) instead of an input TSV, builds the cohort rows with `InputTsvFromMetamist`, and publishes each cohort to `gs://cpg-<dataset>-{main|test}/<sequencing_type>/talos/<cohort>/{annotated,analysis_YYYYMMDD}/`. See `docs/CpgDeployment.md`
   * `cpg_main.nf --metamist` registers each cohort's published results JSON (`aip-results`, the next run's history) and HTML report (`aip-report`) in Metamist, against the Metamist cohort. Off by default
   * `cpg_main.nf --ignore_categories / --phenotype_match / --support_categories` (and the same `input_tsv_from_metamist` args) replace those `ValidateMOI` lists in every cohort's config, so a run can change category handling without publishing a new `talos_config`. `none` empties a list
-  * `params.arGuid` and `params.dataset`. With `arGuid` set, every task is given the resource labels `ar-guid`, `dataset` and `compute-category: nextflow`, for billing. Unset, no labels are applied
 
 ## Changed
 
