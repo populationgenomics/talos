@@ -9,9 +9,7 @@ import json
 import re
 import statistics
 import string
-import zoneinfo
 from collections import defaultdict
-from datetime import datetime
 from functools import cache
 from itertools import chain, combinations, combinations_with_replacement, islice
 from random import choices
@@ -72,9 +70,6 @@ NO_COMP_HET_CHROMS = {'Y', 'MT', 'M'}
 X_CHROMOSOME = {'X'}
 # the mito contig name, as returned by vcf_streaming.normalise_chrom
 MITO_CHROM = 'M'
-
-TIMEZONE = zoneinfo.ZoneInfo('Australia/Brisbane')
-TODAY = datetime.now(tz=TIMEZONE).strftime('%Y-%m-%d_%H:%M')
 
 # most lenient to most conservative
 # usage = if we have two MOIs for the same gene, take the broadest

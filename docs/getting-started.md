@@ -47,7 +47,7 @@ There are 3 main file paths you need to provide. The default locations for these
 To build the Docker image:
 
 ```
-docker build -t talos:13.0.0 .
+docker build -t talos:13.0.1 .
 ```
 
 ### **2. Download Annotation Resources**
@@ -63,8 +63,12 @@ nextflow \
     -c nextflow.config \
     run preparation.nf \
     [--processed_annotations <processed_annotations_path>] \
-    [--large_files <large_files_path>]
+    [--large_files <large_files_path>] \
+    [--talos_config <config.toml>]
 ```
+
+`--talos_config` is optional. If supplied, the PanelApp download uses its `GeneratePanelData.panelapp` endpoint and
+`default_panel`, and its `timezone` for dates; otherwise it uses the defaults (PanelApp Aus, panel 137, `Australia/Brisbane`).
 
 ### **4. Run Annotation & Talos Combined Workflow**
 

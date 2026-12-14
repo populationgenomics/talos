@@ -1,13 +1,8 @@
 # The single Talos image - the Python package, bcftools/htslib, echtvar, and SVAFotate.
 #
-# SVAFotate used to be built as a separate image because its dependency stack could not be
-# reconciled with Hail's. Hail is no longer a dependency, but then the dependency constraint
-# was python < 3.12
-# As a result SVAFotate has been forked and rewritten, we install that version.
-#
-# build with "docker build -t talos:13.0.0 ."
+# build with "docker build -t talos:13.0.1 ."
 
-FROM python:3.12-slim-trixie AS base
+FROM python:3.13-slim-trixie AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -58,7 +53,7 @@ COPY --from=compiler /bcftools_install/usr/local/bin/* /usr/local/bin/
 COPY --from=compiler /bcftools_install/usr/local/libexec/bcftools/* /usr/local/libexec/bcftools/
 
 ARG ECHTVAR_VERSION=v0.2.4
-ENV VERSION=13.0.0
+ENV VERSION=13.0.1
 
 RUN wget -q -O /bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar-${ECHTVAR_VERSION}-x86_64-unknown-linux-musl" && \
     chmod +x /bin/echtvar

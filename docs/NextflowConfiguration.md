@@ -45,7 +45,7 @@ Only `cpg_main.nf` reads these, and there all but `metamist`, `metamist_wait_min
 | `cohort_ids`      | Metamist cohort IDs, as a list or a comma-delimited string                                                                       |
 | `access_level`    | `test`, `standard` or `full`. `test` publishes to `gs://cpg-<dataset>-test`, the others to `gs://cpg-<dataset>-main`            |
 | `sequencing_type` | `genome` or `exome`                                                                                                              |
-| `talos_config`    | The CPG `talos.toml`. Its `[cohorts.<dataset>]` sections are merged into each cohort's config                                    |
+| `talos_config`    | The CPG `talos.toml`. Its `[cohorts.<dataset>]` sections are merged into each cohort's config. Also optional in `preparation.nf`, where `DownloadPanelApp` reads its `GeneratePanelData` and `timezone` |
 | `metamist`        | Optional, default `false`. Register each cohort's results JSON (`aip-results`) and HTML report (`aip-report`) in Metamist      |
 | `metamist_wait_minutes` | Optional, default `30`. How long registration waits for each published file                                              |
 | `arGuid`        | Optional. The analysis-runner GUID. If set, every task gets the resource labels `ar-guid`, `dataset` and `compute-category: nextflow` |

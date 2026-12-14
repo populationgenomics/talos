@@ -2,6 +2,10 @@
 # no de novo variant detection, and no family-based variant filtering will be performed. May be useful for benchmarking
 singletons = false
 
+# change this timezone string to any valid timezone (import zoneinfo;zoneinfo.available_timezones())
+# this will affect the category/phenotype label dates in the python application, but not the Nextflow folder names
+timezone = 'Australia/Brisbane'
+
 [GeneratePanelData]
 # the panelapp instance to use
 panelapp = 'https://panelapp-aus.org/api/v1/panels'
