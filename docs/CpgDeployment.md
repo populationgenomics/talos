@@ -20,17 +20,18 @@ nextflow -c nextflow.config run cpg_main.nf \
     --metamist
 ```
 
-| **Parameter**     | **Description**                                                                                                                                |
-|-------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `cohort_ids`      | Metamist cohort IDs: a list (e.g. in a params file) or a comma-delimited string. Repeats are dropped                                           |
-| `access_level`    | `test`, `standard` or `full`. `test` publishes to `gs://cpg-<dataset>-test`, the others to `gs://cpg-<dataset>-main`                          |
-| `sequencing_type` | `genome` or `exome`. One per run                                                                                                               |
-| `talos_config`    | The CPG `talos.toml`. Its generic sections, plus that dataset's `[cohorts.<dataset>]` section, make up each cohort's config (see [Config](#config)) |
-| `ignore_categories`  | Optional. Replaces `ValidateMOI.ignore_categories` in every cohort's config. A list or comma-delimited string   |
-| `phenotype_match`    | Optional. Replaces `ValidateMOI.phenotype_match` in every cohort's config. A list or comma-delimited string     |
-| `support_categories` | Optional. Replaces `ValidateMOI.support_categories` in every cohort's config. A list or comma-delimited string  |
-| `metamist`        | Optional, default `false`. Register each cohort's results in Metamist, see [Registering results](#registering-results)                        |
-| `metamist_wait_minutes` | Optional, default `30`. How long registration waits for `publishDir` to copy each file                                                  |
+| **Parameter**           | **Description**                                                                                                                                                |
+|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `cohort_ids`            | Metamist cohort IDs: a list (e.g. in a params file) or a comma-delimited string. Repeats are dropped                                                           |
+| `access_level`          | `test`, `standard` or `full`. `test` publishes to `gs://cpg-<dataset>-test`, the others to `gs://cpg-<dataset>-main`                                           |
+| `sequencing_type`       | `genome` or `exome`. One per run                                                                                                                               |
+| `talos_config`          | The CPG `talos.toml`. Its generic sections, plus that dataset's `[cohorts.<dataset>]` section, make up each cohort's config (see [Config](#config))            |
+| `ignore_categories`     | Optional. Replaces `ValidateMOI.ignore_categories` in every cohort's config. A list or comma-delimited string                                                  |
+| `phenotype_match`       | Optional. Replaces `ValidateMOI.phenotype_match` in every cohort's config. A list or comma-delimited string                                                    |
+| `support_categories`    | Optional. Replaces `ValidateMOI.support_categories` in every cohort's config. A list or comma-delimited string                                                 |
+| `preferred_sg_ids`      | Optional. SG IDs to keep where a participant has more than one SG, see [Which cohorts it accepts](#which-cohorts-it-accepts). A list or comma-delimited string |
+| `metamist`              | Optional, default `false`. Register each cohort's results in Metamist, see [Registering results](#registering-results)                                         |
+| `metamist_wait_minutes` | Optional, default `30`. How long registration waits for `publishDir` to copy each file                                                                         |
 
 The first four are required. The run exits before any task starts if any is missing or invalid. `input_tsv` and
 `outdir` are ignored. All other params (reference data, `processed_annotations`, containers) are the same as
@@ -73,12 +74,17 @@ It refuses the whole run, listing every problem together, if any cohort:
 - belongs to a project that doesn't match the access level (`<dataset>-test` at `test`, `<dataset>` otherwise)
 - has sequencing groups from a different project
 - has no active, short-read SGs of the requested sequencing type
-- has a participant with more than one usable SG
+- has a participant with more than one usable SG, unless exactly one of them is in `preferred_sg_ids`
 
 It also refuses a run with more than one cohort from the same dataset. Run those separately.
 
 SGs of other types or technologies are skipped with a warning. Sample IDs are SG IDs throughout: the VCFs
 must already use SG IDs as sample names.
+
+Where a participant has more than one usable SG and exactly one is in `preferred_sg_ids`, that one is kept and
+the others are dropped, which is logged. Dropped SGs are left out of the pedigree, external IDs and seqr map, so
+they're subset out of the small-variant VCF at annotation, and ignored by every filtering stage. IDs in
+`preferred_sg_ids` that don't resolve a repeated participant are ignored.
 
 ### Inputs
 

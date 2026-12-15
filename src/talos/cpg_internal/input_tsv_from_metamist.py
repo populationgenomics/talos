@@ -11,6 +11,9 @@ Each cohort becomes one row, with the usual input TSV columns plus `cpg_dataset`
 - at most one cohort per dataset per run, as each dataset's outputs are laid out by cohort, and its history
   is the dataset's latest results
 - only active, short-read SGs of the requested sequencing type are used. Sample IDs are SG IDs throughout
+- a participant may have only one of those SGs. If they have more, `--preferred_sg_ids` can pick one: exactly one
+  of the participant's SGs must be in it, and their other SGs are dropped. Dropped SGs aren't in the pedigree, so
+  every stage leaves them out of the VCFs it reads
 - the small-variant VCF, and a pedigree entry for every SG, are required. All missing inputs, across all
   cohorts, are reported together in one error. SV (genome only), mito, STR, history and the seqr map are
   optional, and left blank when absent
@@ -26,7 +29,8 @@ Only the `_query` and `fetch_*` functions talk to Metamist, so everything else c
 responses. Those import `metamist` lazily, as it's in the `cpg` extra, which only the container installs.
 
     python -m talos.cpg_internal.input_tsv_from_metamist --cohort_ids COH0001 COH0002 --access_level test \\
-        --sequencing_type genome --talos_config gs://.../talos.toml --run_date 20261030 --output input.tsv
+        --sequencing_type genome --talos_config gs://.../talos.toml --run_date 20261030 --output input.tsv \\
+        [--preferred_sg_ids SG1 SG2]
 """
 
 import copy
@@ -238,7 +242,7 @@ def parse_moi_override(key: str, values: list[str]) -> list[str]:
 
 
 def parse_hpo_terms(phenotypes: dict[str, Any] | None) -> tuple[str, ...]:
-    return tuple(sorted(set(HPO_RE.findall((phenotypes or {}).get(HPO_KEY, '')))))
+    return tuple(sorted(set(HPO_RE.findall((phenotypes or {}).get(HPO_KEY, '') or ''))))
 
 
 def parse_cohorts(
@@ -246,11 +250,16 @@ def parse_cohorts(
     cohort_ids: list[str],
     access_level: str,
     sequencing_type: str,
+    preferred_sg_ids: list[str] | None = None,
 ) -> list[Cohort]:
     """
     Turn the cohorts query response into Cohorts, in the order requested. Every unusable cohort is reported in
     one error, not just the first.
+
+    A participant with more than one usable SG keeps the one in preferred_sg_ids, and the others are dropped. If
+    none, or more than one, of their SGs is preferred, the cohort is unusable.
     """
+    preferred = set(preferred_sg_ids or [])
     problems: list[str] = []
     by_id = {cohort['id']: cohort for cohort in response}
 
@@ -290,13 +299,27 @@ def parse_cohorts(
             problems.append(f'{cohort_id}: no active {TECHNOLOGY} {sequencing_type} sequencing groups')
             continue
 
-        sgs_by_participant: dict[str | None, list[str]] = defaultdict(list)
+        sgs_by_participant: dict[str, list[str]] = defaultdict(list)
         for sg in sgs:
             if sg.participant:
                 sgs_by_participant[sg.participant].append(sg.id)
-        if repeated := {participant: ids for participant, ids in sgs_by_participant.items() if len(ids) > 1}:
+
+        dropped: set[str] = set()
+        repeated: dict[str, list[str]] = {}
+        for participant, ids in sgs_by_participant.items():
+            if len(ids) == 1:
+                continue
+            if len(chosen := [sg_id for sg_id in ids if sg_id in preferred]) == 1:
+                logger.info(
+                    f'{cohort_id}: participant {participant} has sequencing groups {ids}, using preferred {chosen[0]}',
+                )
+                dropped.update(sg_id for sg_id in ids if sg_id != chosen[0])
+            else:
+                repeated[participant] = ids
+        if repeated:
             problems.append(f'{cohort_id}: participants with more than one sequencing group: {repeated}')
             continue
+        sgs = [sg for sg in sgs if sg.id not in dropped]
 
         cohorts.append(
             Cohort(
@@ -457,9 +480,10 @@ def gather_cohort_inputs(
     sequencing_type: str,
     base_config: dict[str, Any],
     moi_overrides: dict[str, list[str]] | None = None,
+    preferred_sg_ids: list[str] | None = None,
 ) -> list[CohortInputs]:
     """Query Metamist for everything the cohorts need. Every missing required input is reported in one error."""
-    cohorts = parse_cohorts(fetch_cohorts(cohort_ids), cohort_ids, access_level, sequencing_type)
+    cohorts = parse_cohorts(fetch_cohorts(cohort_ids), cohort_ids, access_level, sequencing_type, preferred_sg_ids)
 
     problems: list[str] = []
     gathered: list[CohortInputs] = []
@@ -558,6 +582,12 @@ def cli_main():
     parser.add_argument('--talos_config', required=True, help='CPG talos.toml, with [cohorts.<dataset>] sections')
     parser.add_argument('--run_date', required=True, help="YYYYMMDD, the date in this run's analysis directories")
     parser.add_argument('--output', required=True, help='Where to write the combined input TSV')
+    parser.add_argument(
+        '--preferred_sg_ids',
+        nargs='+',
+        default=[],
+        help='SG IDs to keep where a participant has more than one SG. Separate values and/or comma-delimited',
+    )
     for key in MOI_OVERRIDE_KEYS:
         parser.add_argument(
             f'--{key}',
@@ -578,6 +608,7 @@ def cli_main():
             for key in MOI_OVERRIDE_KEYS
             if (values := getattr(args, key)) is not None
         },
+        preferred_sg_ids=normalise_values(args.preferred_sg_ids),
     )
 
 
@@ -589,6 +620,7 @@ def main(
     run_date: str,
     output: str,
     moi_overrides: dict[str, list[str]] | None = None,
+    preferred_sg_ids: list[str] | None = None,
 ):
     """
     Build and write the input TSV for these cohorts, and each cohort's generated inputs.
@@ -601,6 +633,7 @@ def main(
         run_date (str): YYYYMMDD, matching the analysis directories cpg_main.nf publishes to
         output (str): where to write the combined TSV
         moi_overrides (dict[str, list[str]]): ValidateMOI lists (MOI_OVERRIDE_KEYS) replacing talos.toml's
+        preferred_sg_ids (list[str]): SG IDs to keep where a participant has more than one SG
     """
     if not re.fullmatch(r'\d{8}', run_date):
         raise ValueError(f'run_date must be YYYYMMDD, got {run_date!r}')
@@ -614,7 +647,14 @@ def main(
     base_config = toml.loads(to_anypath(talos_config).read_text(encoding='utf-8'))
 
     # gather everything before writing anything, so a failed run leaves nothing behind
-    gathered = gather_cohort_inputs(cohort_ids, access_level, sequencing_type, base_config, moi_overrides)
+    gathered = gather_cohort_inputs(
+        cohort_ids,
+        access_level,
+        sequencing_type,
+        base_config,
+        moi_overrides,
+        preferred_sg_ids,
+    )
 
     rows = []
     for inputs in gathered:
