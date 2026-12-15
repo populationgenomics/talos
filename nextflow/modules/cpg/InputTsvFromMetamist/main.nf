@@ -11,12 +11,14 @@ process InputTsvFromMetamist {
         path(talos_config)
         val(run_date)
         val(moi_overrides)   // [ValidateMOI key: [categories]], replacing the config's lists. Empty to replace none
+        val(preferred_sg_ids)   // SG IDs to keep where a participant has more than one SG. Empty for none
 
     output:
         path("input.tsv")
 
     script:
         def override_args = moi_overrides.collect { key, values -> "--${key} ${values.join(' ')}" }.join(' ')
+        def preferred_args = preferred_sg_ids ? "--preferred_sg_ids ${preferred_sg_ids.join(' ')}" : ''
         """
         set -euo pipefail
 
@@ -26,6 +28,6 @@ process InputTsvFromMetamist {
             --sequencing_type ${sequencing_type} \\
             --talos_config ${talos_config} \\
             --run_date ${run_date} \\
-            --output input.tsv ${override_args}
+            --output input.tsv ${override_args} ${preferred_args}
         """
 }

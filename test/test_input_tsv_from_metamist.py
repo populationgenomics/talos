@@ -25,12 +25,14 @@ def _cohorts(
     access_level: str = 'test',
     sequencing_type: str = 'genome',
     response=None,
+    preferred_sg_ids: list[str] | None = None,
 ) -> list[itm.Cohort]:
     return itm.parse_cohorts(
         copy.deepcopy(COHORTS) if response is None else response,
         list(cohort_ids),
         access_level,
         sequencing_type,
+        preferred_sg_ids,
     )
 
 
@@ -105,6 +107,45 @@ def test_parse_cohorts_reports_every_problem():
         "COH0006: participants with more than one sequencing group: {'SINGLETON': ['SGRESEQ0', 'SGRESEQ1']}" in message
     )
     assert "Dataset alpha has more than one cohort in this run (['COH0001', 'COH0003'])" in message
+
+
+def _resequenced_alpha() -> list[dict]:
+    """COHORTS, with the alpha proband's genome sequenced twice: SGPROBAND and SGPROBAND2"""
+    response = copy.deepcopy(COHORTS)
+    second = copy.deepcopy(response[0]['sequencingGroups'][0])
+    second['id'] = 'SGPROBAND2'
+    response[0]['sequencingGroups'].append(second)
+    return response
+
+
+@pytest.mark.parametrize(
+    ('preferred', 'kept'),
+    [('SGPROBAND', ['SGPROBAND', 'SGFATHER', 'SGMOTHER']), ('SGPROBAND2', ['SGFATHER', 'SGMOTHER', 'SGPROBAND2'])],
+)
+def test_parse_cohorts_preferred_sg_ids(preferred, kept):
+    # the preferred SG is kept, the participant's other SG dropped, and unrelated preferred IDs are ignored
+    (alpha,) = _cohorts('COH0001', response=_resequenced_alpha(), preferred_sg_ids=[preferred, 'SGELSEWHERE'])
+    assert [sg.id for sg in alpha.sgs] == kept
+
+
+def test_parse_cohorts_preferred_sg_ids_dropped_from_pedigree():
+    (alpha,) = _cohorts('COH0001', response=_resequenced_alpha(), preferred_sg_ids=['SGPROBAND2'])
+    pedigree, missing = itm.build_pedigree(alpha, PEDIGREE_ALPHA)
+    assert missing == []
+    assert [row[1] for row in pedigree] == ['SGFATHER', 'SGMOTHER', 'SGPROBAND2']
+    # the proband's parents are still linked, to the kept SG
+    assert pedigree[2][2:4] == ['SGFATHER', 'SGMOTHER']
+    assert [sg_id for sg_id, _participant in itm.build_ext_ids(alpha)] == ['SGFATHER', 'SGMOTHER', 'SGPROBAND2']
+
+
+@pytest.mark.parametrize('preferred', [None, ['SGFATHER'], ['SGPROBAND', 'SGPROBAND2']])
+def test_parse_cohorts_preferred_sg_ids_unresolved(preferred):
+    # none, or both, of the participant's SGs preferred: still refused
+    with pytest.raises(itm.MetamistInputError) as error:
+        _cohorts('COH0001', response=_resequenced_alpha(), preferred_sg_ids=preferred)
+    assert str(error.value) == (
+        "COH0001: participants with more than one sequencing group: {'PROBAND': ['SGPROBAND', 'SGPROBAND2']}"
+    )
 
 
 @pytest.mark.parametrize('access_level', ['standard', 'full'])

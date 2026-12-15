@@ -24,6 +24,7 @@ nextflow.enable.dsl=2
     Usage:
     nextflow run cpg_main.nf --cohort_ids COH0001,COH0002 --access_level test --sequencing_type genome \
         --talos_config gs://.../talos.toml [--metamist] [--ignore_categories a,b] [--phenotype_match a,b] \
+        [--preferred_sg_ids SG1,SG2] \
         [--support_categories a,b] [other params...]
 */
 
@@ -46,6 +47,11 @@ def listParam(value) {
 
 def cohortIds() {
     listParam(params.cohort_ids)
+}
+
+// SG IDs to keep where a participant has more than one SG in a cohort
+def preferredSgIds() {
+    params.preferred_sg_ids ? listParam(params.preferred_sg_ids) : []
 }
 
 // ValidateMOI lists replaced in every cohort's config, for those params set: [key: [values]]. 'none' empties a
@@ -124,6 +130,7 @@ workflow {
 		file(params.talos_config, checkIfExists: true),
 		runDate(),
 		moiOverrides(),
+		preferredSgIds(),
 	)
 
 	// one Map per cohort: the generated TSV row, plus where that cohort's outputs are published
