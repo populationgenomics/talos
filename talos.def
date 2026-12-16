@@ -29,7 +29,7 @@ From: mambaorg/micromamba:2.9.0-alpine3.22
         'uv=0.9.26' \
         "echtvar=${ECHTVAR_VERSION}" \
         "bcftools=${BCFTOOLS_VERSION}" "htslib=${BCFTOOLS_VERSION}" \
-        wget git
+        wget git coreutils
     micromamba clean --all --yes
     export PATH=/opt/conda/bin:$PATH
 
