@@ -1,5 +1,6 @@
 import asyncio
 
+from talos import download_panelapp, unified_panelapp_parser
 from talos.download_panelapp import (
     PANEL_TEMPLATE_URL,
     PANELS_ENDPOINT,
@@ -17,6 +18,8 @@ from talos.models import (
     DownloadedPanelApp,
     DownloadedPanelAppPanel,
     HpoTerm,
+    PanelApp,
+    ParticipantHPOPanels,
     lift_up_model_version,
 )
 
@@ -156,6 +159,7 @@ def test_activity_parser(panel_activities):
 
     assert 'GENE3' in activity_dict
     assert activity_dict['GENE3'] == '2023-08-15'
+    assert parse_panel_activity(panel_activities[::-1]) == activity_dict
 
 
 def test_parse_panel(latest_mendeliome, panel_activities):
@@ -338,3 +342,49 @@ def test_latest_ensembl_populated():
         },
     }
     assert get_latest_ensembl_data(data) == ('CHIPS', '1:123-456')
+
+
+def test_superpanel_preserves_green_gene_in_either_order():
+    """Adult cardiac panel 4059 v4.60 lists CACNA1C as green, green, red, red."""
+    green = _make_gene('CACNA1C', 3) | {'moi': 'monoallelic'}
+    red = _make_gene('CACNA1C', 1) | {'moi': 'unknown'}
+    for genes in ([green, red], [red, green]):
+        result = parse_panel({'genes': genes}, [])['ENSGCACNA1C']
+        assert result['confidence_level'] == 3
+        assert result['moi'] == 'monoallelic'
+
+
+def test_superpanel_inheritance_uses_only_qualifying_components(monkeypatch, tmp_path):
+    """Check that the cache retains component evidence until the analysis threshold is known."""
+    gene = {
+        'entity_name': 'TEST',
+        'gene_data': {'ensembl_genes': {'GRch38': {'110': {'ensembl_id': 'ENSG1', 'location': '1:2-3'}}}},
+    }
+    payload = {
+        'name': 'Superpanel',
+        'version': '1.0',
+        'genes': [
+            gene | {'panel': {'id': 1}, 'confidence_level': '3', 'mode_of_inheritance': 'MONOALLELIC'},
+            gene | {'panel': {'id': 2}, 'confidence_level': '2', 'mode_of_inheritance': 'BIALLELIC'},
+        ],
+    }
+    panels, _ = run_get_single_panel(payload, panel_id=4059)
+
+    async def fetch(panel_ids: set[int], activities: bool = False) -> dict:
+        assert panel_ids == {4059}
+        return {4059: []} if activities else panels
+
+    monkeypatch.setattr(download_panelapp, 'get_panels_and_hpo_terms', lambda: {4059: []})
+    monkeypatch.setattr(download_panelapp, 'get_all_known_panels', fetch)
+    path = tmp_path / 'panelapp.json'
+    download_panelapp.main(str(path))
+    cached = DownloadedPanelApp.model_validate_json(path.read_text())
+    detail = cached.genes['ENSG1'].panels[4059]
+    assert [(row.panel_id, row.confidence) for row in detail.components] == [(1, 3), (2, 2)]
+
+    for threshold, expected in [(3, 'Monoallelic'), (2, 'Mono_And_Biallelic')]:
+        monkeypatch.setattr(unified_panelapp_parser, 'MIN_GENE_CONFIDENCE', threshold)
+        result = PanelApp(participants={'S1': ParticipantHPOPanels(panels={4059})})
+        unified_panelapp_parser.fetch_genes_for_panels(result, cached)
+        assert result.genes['ENSG1'].moi == expected
+        assert result.genes['ENSG1'].panel_confidences == {4059: 3}

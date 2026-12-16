@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import networkx as nx
+import pendulum
 import pytest
 from obonet import read_obo
 
@@ -325,6 +326,25 @@ def test_fetch_genes_for_panels_includes_amber_when_threshold_lowered():
     assert 'GREEN' in papp.genes
     assert 'AMBER' in papp.genes
     assert 'RED' not in papp.genes
+
+
+def test_only_currently_green_panels_are_recently_green():
+    """A historical green date must not promote a downgraded association."""
+    gene = _make_downloaded_gene('ENSG1', 137, confidence=3)
+    for rating in range(4):
+        gene.panels[100 + rating] = DownloadedPanelAppPanel(moi='biallelic', date='2025-02-01', confidence=rating)
+    cached = DownloadedPanelApp(genes={'ENSG1': gene})
+    panels = set(gene.panels)
+    result = PanelApp(participants={'S1': ParticipantHPOPanels(panels=panels)})
+
+    with (
+        patch('talos.unified_panelapp_parser.MIN_GENE_CONFIDENCE', 0),
+        patch('talos.unified_panelapp_parser.NEW_THRESHOLD', pendulum.datetime(2025, 1, 1)),
+    ):
+        fetch_genes_for_panels(result, cached)
+
+    assert result.genes['ENSG1'].panels == panels
+    assert result.genes['ENSG1'].new == {103}
 
 
 def test_fetch_genes_for_panels_includes_regions():

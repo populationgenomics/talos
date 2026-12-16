@@ -33,7 +33,7 @@ from talos.models import (
     RegionDetail,
     StrDetail,
 )
-from talos.utils import read_json_from_path
+from talos.utils import GREEN_CONFIDENCE, read_json_from_path
 
 PANELAPP_BASE_PANEL = 137
 X_CHROMOSOME = {'X'}
@@ -292,17 +292,25 @@ def fetch_genes_for_panels(panelapp_data: PanelApp, cached_panelapp: DownloadedP
                 continue
 
             # collect all the relevant MOIs based on the panels we're using
-            gene_mois = {obj_data.panels[panel_id].moi for panel_id in panel_intersection}
+            # A superpanel may contain several qualifying inheritance modes for one gene.
+            # Older caches and single-row associations only carry the panel-level MOI.
+            gene_mois = {
+                row.moi
+                for panel_id in panel_intersection
+                for row in (obj_data.panels[panel_id].components or [obj_data.panels[panel_id]])
+                if row.confidence >= MIN_GENE_CONFIDENCE
+            }
 
             # get the consensus MOI for this entity
             moi = get_simple_moi(gene_mois, obj_data.chrom)
 
             if obj_type == 'gene':
-                # find any panels where this gene is new
+                # A downgraded gene can still have a recent first-green date.
                 new_panels = {
                     panel_id
                     for panel_id in panel_intersection
-                    if pendulum.from_format(obj_data.panels[panel_id].date, 'YYYY-MM-DD') > NEW_THRESHOLD
+                    if obj_data.panels[panel_id].confidence >= GREEN_CONFIDENCE
+                    and pendulum.from_format(obj_data.panels[panel_id].date, 'YYYY-MM-DD') > NEW_THRESHOLD
                 }
 
                 # add the gene to the panel details object

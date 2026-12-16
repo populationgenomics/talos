@@ -522,12 +522,21 @@ class PanelApp(BaseModel):
     creation_date: str = Field(default=get_granular_date())
 
 
+class PanelAppComponent(BaseModel):
+    """One gene assertion from a component of a superpanel."""
+
+    panel_id: int | None
+    confidence: int
+    moi: str
+
+
 class DownloadedPanelAppPanel(BaseModel):
-    """ """
+    """One panel association, with all component rows when a gene occurs more than once."""
 
     moi: str
     date: str = Field(default_factory=str)
     confidence: int = Field(default_factory=int)
+    components: list[PanelAppComponent] = Field(default_factory=list, exclude_if=lambda rows: not rows)
 
 
 class DownloadedPanelAppGene(BaseModel):

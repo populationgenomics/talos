@@ -20,6 +20,27 @@ This document explains the configuration options, the default values, and sensib
 | `within_x_months`     | Integer, genes added to panels within X months are flagged in the report and used to determine “new” genes for the "ClinVar Recent Gene" category                                                                                                                                                                                                                                                     | 24                                                             |                                                                          |
 | `manual_overrides`    | A manually defined panel: gene symbols, MOI. Can be used to generate an artificial panel, e.g. for recently discovered genes which are not yet in PanelApp                                                                                                                                                                                                                                     | N/A                                                            | Recently discovered genes, not yet in PanelApp                           |
 
+### Repeated genes in a superpanel
+
+A superpanel combines several panels. The same gene can have a different rating in each one.
+For example, this command shows the four entries for CACNA1C in Australia's Adult Cardiac SuperPanel.
+
+```sh
+curl -fsSL 'https://panelapp-aus.org/api/v1/panels/4059/?version=4.60' |
+  jq -r '.genes[] | select(.entity_name == "CACNA1C") | [.panel.name, .confidence_level] | @tsv'
+```
+
+```text
+Hypertrophic cardiomyopathy    3
+Long QT Syndrome               3
+Short QT syndrome              1
+Brugada syndrome               1
+```
+
+Keeping only the last row would give CACNA1C a red rating (1) and exclude it from a green-only analysis.
+Talos keeps the strongest rating (3) and combines inheritance modes only from entries meeting
+`GeneratePanelData.confidence_level`. At the default threshold of 3, only the two green rows contribute.
+
 ---
 
 ## Stage: `RunSmallFiltering`
