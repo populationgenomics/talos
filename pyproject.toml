@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name='talos'
 description='Centre for Population Genomics Variant Prioritisation'
 readme = "README.md"
-version="13.0.1"
+version="13.0.2"
 
 requires-python = ">=3.13,<3.15"
 
@@ -126,7 +126,7 @@ section-order = ["future", "standard-library", "third-party", "first-party", "lo
 [tool.ruff.lint.per-file-ignores]
 
 [tool.bumpversion]
-current_version = "13.0.1"
+current_version = "13.0.2"
 parse = "(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)"
 serialize = ["{major}.{minor}.{patch}"]
 commit = true
@@ -157,6 +157,11 @@ replace = "{new_version}"
 filename = "README.md"
 search = "{current_version}"
 replace = "{new_version}"
+
+[[tool.bumpversion.files]]
+filename = "CLAUDE.md"
+search = "talos:{current_version}"
+replace = "talos:{new_version}"
 
 [[tool.bumpversion.files]]
 filename = "docs/getting-started.md"

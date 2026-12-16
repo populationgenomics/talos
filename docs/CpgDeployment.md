@@ -180,9 +180,31 @@ Without `--metamist`, nothing is registered, and the outputs are only published.
 as one, so the next run picks it up. Without `--metamist`, the next run gets the latest result that was
 registered, which may be from Talos v1.
 
-## Known gaps
+## Static report pages: `cpg_static_reports.nf`
 
-- Metamist access from a Google Batch task hasn't been tested yet. Locally, without credentials,
-  `InputTsvFromMetamist` fails with `DefaultCredentialsError`.
-- The small-variant VCF analysis type and stage are placeholders (`SMALL_VARIANT_VCF` in the generator).
-- Registration hasn't been run against live Metamist yet.
+A separate entrypoint republishes two kinds of page from the `aip-report` analyses in Metamist, overwriting
+what's there. It refuses to start unless `--access_level full`, and needs `--dataset` (set by analysis-runner):
+
+```bash
+nextflow -c nextflow.config run cpg_static_reports.nf --access_level full --dataset talos
+```
+
+Its only process, `PublishStaticReports`, runs `python -m talos.cpg_internal.publish_static_reports` in the
+Talos container, with the task's ambient credentials. It covers every main (non `-test`) project those
+credentials can see, using each one's active, completed `aip-report` analyses. Reports outside the dataset's
+`main-web` bucket can't be linked, so they're skipped. Everything is read before anything is written.
+
+Each registered report is a single HTML file. For each dataset, the latest report is the newest active, completed
+`aip-report` by completion time, kept separately per sequencing type, and per long-read cohort:
+
+| **Page**      | **Written to**                                                                               | **Holds**                                                                                         |
+|---------------|----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| Report index  | `gs://cpg-common-test-web/reanalysis/<dataset>_index.html`, `<dataset>` being `--dataset`    | One row per latest report, short- and long-read, linking to it, with its date                     |
+| Latest report | `gs://cpg-<dataset>-main-web/[exome/]talos/talos_static/CreateTalosHtml/summary_output.html` | A copy of the latest short-read report. Genome has no `exome/` prefix. Long-read has no static page |
+
+The latest report is viewable at
+`https://main-web.populationgenomics.org.au/<dataset>/[exome/]talos/talos_static/CreateTalosHtml/summary_output.html`.
+Sequencing type is the analysis's `meta.sequencing_type`, or for Talos v1 reports without it, whether the path
+contains `exome`. Long-read reports are those with `long_read` in the path, told apart by the cohort ID in it. The
+index date is the one in the report's filename, or its completion date. If the latest report is no longer in GCS,
+it's still indexed, but the copy is skipped with a warning, leaving that static page as it was.
