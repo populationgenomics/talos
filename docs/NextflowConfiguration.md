@@ -37,7 +37,8 @@ This README documents the parameters used in the nextflow configuration file. So
 
 ## CPG entrypoint
 
-Only `cpg_main.nf` reads these, and there all but `metamist`, `metamist_wait_minutes`, `arGuid` and `dataset` are required. `main.nf` ignores them. See
+Only `cpg_main.nf` reads these, and there all but `metamist`, `metamist_wait_minutes`, `arGuid` and `dataset` are required. `main.nf` ignores them.
+`cpg_static_reports.nf` reads only `access_level`, which must be `full`, and `dataset`, which it requires. See
 [CPG Deployment](CpgDeployment.md).
 
 | **Parameter**     | **Description**                                                                                                                  |
@@ -49,7 +50,7 @@ Only `cpg_main.nf` reads these, and there all but `metamist`, `metamist_wait_min
 | `metamist`        | Optional, default `false`. Register each cohort's results JSON (`aip-results`) and HTML report (`aip-report`) in Metamist      |
 | `metamist_wait_minutes` | Optional, default `30`. How long registration waits for each published file                                              |
 | `arGuid`        | Optional. The analysis-runner GUID. If set, every task gets the resource labels `ar-guid`, `dataset` and `compute-category: nextflow` |
-| `dataset`       | Optional. The analysis-runner dataset, used as the `dataset` resource label when `arGuid` is set                          |
+| `dataset`       | Optional. The analysis-runner dataset, used as the `dataset` resource label when `arGuid` is set. `cpg_static_reports.nf` names its report index after it |
 
 ## Structural Variant annotation
 

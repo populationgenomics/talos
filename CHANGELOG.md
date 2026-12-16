@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## CPG only
 
   * `params.arGuid` and `params.dataset`. With `arGuid` set, every task is given the resource labels `ar-guid`, `dataset` and `compute-category: nextflow`, for billing. Unset, no labels are applied
+  * `cpg_static_reports.nf` (`publish_static_reports.py`), finds each dataset's latest registered `aip-report` per exome/genome and short/long read, then restores Talos v1's report index page (one row per latest report), and copies each latest short-read report to a fixed address, `gs://cpg-<dataset>-main-web/[exome/]talos/talos_static/CreateTalosHtml/summary_output.html`. Both overwrite in place, so it only runs with `--access_level full`
   * `cpg_main.nf --preferred_sg_ids` (`input_tsv_from_metamist.py --preferred_sg_ids`). Where a participant has more than one usable SG in a cohort, the one listed is kept and the others dropped from the pedigree (and so from the analysis), instead of failing the run. With none, or more than one, of their SGs listed, the run still fails
 
 [13.0.0]
