@@ -28,6 +28,7 @@ Region-specific feature - parses CNV regions (loss/gain) from each panel
 import asyncio
 import re
 from argparse import ArgumentParser
+from collections import defaultdict
 
 import aiohttp
 import httpx
@@ -136,8 +137,8 @@ def parse_panel_activity(panel_activity: list[dict]) -> dict[str, str]:
         # find the event date for this activity entry
         creation = parse(activity_entry['created'], ignoretz=True).strftime('%Y-%m-%d')
 
-        # store it
-        return_dict[gene_name] = creation
+        # ISO dates sort chronologically, regardless of the API activity order.
+        return_dict[gene_name] = min(creation, return_dict.get(gene_name, creation))
 
     return return_dict
 
@@ -146,21 +147,10 @@ def parse_panel(
     panel_data: dict[str, str | list[dict]],
     panel_activities: list[dict],
 ) -> dict:
-    """
-
-    Args:
-        panel_data ():
-        panel_activities ():
-    """
-
-    # this will contain a range of bits, indexed on ENSG
-    panel_gene_content: dict = {}
-
-    green_dates: dict[str, str] = parse_panel_activity(panel_activities)
-
-    # iterate over the genes in this panel result
+    """Group superpanel rows by gene without losing the component-specific evidence."""
+    green_dates = parse_panel_activity(panel_activities)
+    by_ensg: dict[str, list[dict]] = defaultdict(list)
     for gene in panel_data['genes']:
-        # please the linter
         if not isinstance(gene, dict):
             raise TypeError(f'Gene {gene} is not a dict')
 
@@ -172,14 +162,28 @@ def parse_panel(
             logger.info(f'Gene {symbol}/{ensg} removed for lack of chrom or ENSG annotation')
             continue
 
+        by_ensg[ensg].append(gene)
+
+    panel_gene_content = {}
+    for ensg, rows in by_ensg.items():
+        # Keep the strongest row for consumers expecting one rating per panel.
+        # Resolve ties consistently, even when the API changes its response order.
+        rows.sort(key=lambda row: (-row['confidence_level'], row['symbol'], row['moi'], row.get('panel_id') or 0))
+        gene = rows[0]
         panel_gene_content[ensg] = {
-            'symbol': symbol,
+            'symbol': gene['symbol'],
             'chrom': gene['chrom'],
             'location': gene['location'],
             'moi': gene['moi'],
-            'green_date': green_dates.get(symbol, REALLY_OLD),
+            'green_date': green_dates.get(gene['symbol'], REALLY_OLD),
             'confidence_level': gene['confidence_level'],
         }
+
+        if len(rows) > 1:
+            panel_gene_content[ensg]['components'] = [
+                {'panel_id': row.get('panel_id'), 'confidence': row['confidence_level'], 'moi': row['moi']}
+                for row in rows
+            ]
 
     return panel_gene_content
 
@@ -247,6 +251,7 @@ async def get_single_panel(session: aiohttp.ClientSession, panel_id: int) -> dic
             gene_results.append(
                 {
                     'symbol': gene['entity_name'],
+                    'panel_id': (gene.get('panel') or {}).get('id'),
                     'chrom': chrom,
                     'location': location,
                     'ensg': ensg,
@@ -409,28 +414,19 @@ def main(output: str):
         )
 
         for gene, gene_data in parsed_panel_data.items():
-            # already seen - update some attributes
-            if prev_gene_data := collected_panel_data.genes.get(gene):
-                prev_gene_data.panels[panel_id] = DownloadedPanelAppPanel(
-                    moi=gene_data['moi'],
-                    date=gene_data['green_date'],
-                    confidence=gene_data['confidence_level'],
-                )
-
-            else:
+            if gene not in collected_panel_data.genes:
                 collected_panel_data.genes[gene] = DownloadedPanelAppGene(
                     chrom=gene_data['chrom'],
                     location=gene_data['location'],
                     symbol=gene_data['symbol'],
                     ensg=gene,
-                    panels={
-                        panel_id: DownloadedPanelAppPanel(
-                            moi=gene_data['moi'],
-                            date=gene_data['green_date'],
-                            confidence=gene_data['confidence_level'],
-                        ),
-                    },
                 )
+            collected_panel_data.genes[gene].panels[panel_id] = DownloadedPanelAppPanel(
+                moi=gene_data['moi'],
+                date=gene_data['green_date'],
+                confidence=gene_data['confidence_level'],
+                components=gene_data.get('components', []),
+            )
 
         # get the STR content from the raw data
         for str_data in panel_data.get('strs', []):
