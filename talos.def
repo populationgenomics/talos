@@ -1,0 +1,56 @@
+Bootstrap: docker
+From: mambaorg/micromamba:2.9.0-alpine3.22
+
+
+%labels
+    Application Talos
+    Version 13.0.2
+
+
+%files
+    LICENSE /talos/LICENSE
+    pyproject.toml /talos/pyproject.toml
+    uv.lock /talos/uv.lock
+    README.md /talos/README.md
+    src /talos/src
+    echtvar /talos/echtvar
+
+
+%post
+    set -eu
+
+    # Install python, uv, echtvar and bcftools
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    PYTHON_VERSION=3.13
+    BCFTOOLS_VERSION=1.24
+    ECHTVAR_VERSION=0.2.4
+    micromamba install -y -n base -c conda-forge -c bioconda --strict-channel-priority \
+        "python=${PYTHON_VERSION}" \
+        'uv=0.9.26' \
+        "echtvar=${ECHTVAR_VERSION}" \
+        "bcftools=${BCFTOOLS_VERSION}" "htslib=${BCFTOOLS_VERSION}" \
+        wget git coreutils
+    micromamba clean --all --yes
+    export PATH=/opt/conda/bin:$PATH
+
+    # Install talos itself
+    export UV_PYTHON_DOWNLOADS=never
+    export UV_LINK_MODE=copy
+    export UV_COMPILE_BYTECODE=1
+    cd /talos
+    uv sync --all-extras --frozen --no-dev --python /opt/conda/bin/python
+    uv cache clean
+
+
+%environment
+    export VERSION=13.0.2
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    export PATH=/talos/.venv/bin:/opt/conda/bin:$PATH
+
+
+%test
+    python -c 'import talos, cyvcf2'
+    bcftools --version
+    tabix --version
+    echtvar --version
+    svafotate annotate -h
