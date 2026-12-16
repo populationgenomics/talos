@@ -25,7 +25,7 @@ It carries the Python package, bcftools/htslib, echtvar and SVAFotate; only GATK
 elsewhere, from a public image (`params.gatk_container`). The tag must match `params.container`:
 
 ```bash
-docker build -t talos:13.0.1 .
+docker build -t talos:13.0.2 .
 ```
 
 Nextflow entrypoints (all take `-c nextflow.config`):
