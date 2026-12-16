@@ -41,7 +41,7 @@ INDEX_PATH = 'gs://cpg-common-test-web/reanalysis/{}_index.html'
 STATIC_REPORT = 'talos/talos_static/CreateTalosHtml/summary_output.html'
 
 # (long_read, is_exome): one latest report per dataset for each
-type ReportKey = tuple[bool | str, bool]
+ReportKey = tuple[bool | str, bool]
 
 COHORT_RE = re.compile(r'COH\d+')
 DATE_RE = re.compile(r'(\d{4}-\d{2}-\d{2})')
