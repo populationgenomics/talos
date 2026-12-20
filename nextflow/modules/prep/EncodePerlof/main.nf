@@ -1,12 +1,16 @@
 process EncodePerlof {
     container params.container
-    publishDir params.processed_annotations, mode: 'copy'
+    publishDir { publish_dir }, mode: 'copy'
 
+    // PERLoF scores, one row per variant per gene, collapsed to one record per variant (perlof=GENE1:s1,GENE2:s2)
+    // and encoded for echtvar. Writes <stem>.vcf.gz, the intermediate VCF, and <stem>.zip
     input:
         path parquet
+        val publish_dir
+        val stem
 
     output:
-        tuple path("perlof.vcf.gz"), path("perlof.zip")
+        tuple path("${stem}.vcf.gz"), path("${stem}.zip")
 
     script:
         """
@@ -14,8 +18,8 @@ process EncodePerlof {
 
         python -m talos.scripts.parse_perlof \
             --input ${parquet} \
-            --output perlof.vcf.gz
+            --output ${stem}.vcf.gz
 
-        echtvar encode perlof.zip /talos/echtvar/perlof_config.json perlof.vcf.gz
+        echtvar encode ${stem}.zip /talos/echtvar/perlof_config.json ${stem}.vcf.gz
         """
 }
