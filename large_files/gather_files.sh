@@ -141,6 +141,12 @@ ECHTVAR_FILE="gnomad_4.1_22297079_GRCh38_whole_genome"
 start_download https://zenodo.org/records/22297079/files/gnomad_4.1_whole_genome.zip?download=1 "${ECHTVAR_FILE}" "\
 Downloading Echtvar from https://zenodo.org/records/22297079"
 
+# pre-computed PERLoF scores
+PERLoF_FILE="PERLoF_coding_SNVs_GENCODE47.parquet"
+start_download https://zenodo.org/records/25091063/files/PERLoF_coding_SNVs_GENCODE47.parquet?download=1 \
+  "${PERLoF_FILE}" \
+  "Downloding PERLoF from https://zenodo.org/records/25091063"
+
 # GRCh38 reference genome
 GRCh38="ref.fa.gz"
 GRCh38_decompressed="ref.fa"

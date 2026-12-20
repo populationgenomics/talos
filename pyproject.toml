@@ -36,6 +36,7 @@ dependencies=[
     'obonet>=1',
     'pandas',
     'pendulum>=3.1.0',
+    'polars',
     'pydantic>=2.5.2',
     'python-dateutil>=2',
     'tabulate>=0.8.9',
