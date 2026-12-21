@@ -30,6 +30,7 @@ from talos.run_small_filtering import (
     consequences_for_gene,
     filter_by_consequence,
     is_confident_benign,
+    parse_perlof,
     passes_ac_filter,
     passes_population_rare,
     pm5_matches,
@@ -132,13 +133,20 @@ def make_pedigree(tmp_path):
     return str(ped_path)
 
 
-def run_streaming(tmp_path, monkeypatch, rows: list[str], new_gene: bool = False, pm5: dict | None = None):
+def run_streaming(
+    tmp_path,
+    monkeypatch,
+    rows: list[str],
+    new_gene: bool = False,
+    pm5: dict | None = None,
+    header: str = VCF_HEADER,
+):
     """Run the full streaming process over constructed rows, returning the labelled output variants."""
     monkeypatch.setattr('talos.run_small_filtering.config_retrieve', fake_config_retrieve)
     monkeypatch.setattr('talos.vcf_streaming.config_retrieve', fake_config_retrieve)
 
     vcf_path = tmp_path / 'input.vcf'
-    vcf_path.write_text(VCF_HEADER + ''.join(f'{row}\n' for row in rows))
+    vcf_path.write_text(header + ''.join(f'{row}\n' for row in rows))
 
     panel = PanelApp(
         genes={
@@ -601,6 +609,56 @@ def test_two_green_genes_exploded(tmp_path, monkeypatch):
     for info in output:
         csq_dict = dict(zip(CSQ_STRING_CONFIG, info['csq'].split('|'), strict=True))
         assert csq_dict['gene_id'] == info['gene_id']
+
+
+@pytest.mark.parametrize(
+    ('value', 'expected'),
+    [
+        (None, {}),
+        ('.', {}),
+        ('ENSG1:0.5', {'ENSG1': 0.5}),
+        ('ENSG1:0.5,ENSG2:0.125', {'ENSG1': 0.5, 'ENSG2': 0.125}),
+        ('ENSG1:0.5,ENSG2:nan_ish,ENSG3', {'ENSG1': 0.5}),
+    ],
+)
+def test_parse_perlof(value, expected):
+    assert parse_perlof(value) == expected
+
+
+# the echtvar-annotated input declares perlof as a String, holding every gene's score
+PERLOF_HEADER_LINE = '##INFO=<ID=perlof,Number=1,Type=String,Description="PERLoF scores as gene_id:score">\n'
+PERLOF_VCF_HEADER = VCF_HEADER.replace('##FORMAT=<ID=GT,', f'{PERLOF_HEADER_LINE}##FORMAT=<ID=GT,', 1)
+
+
+def test_perlof_split_per_gene(tmp_path, monkeypatch):
+    """each gene row carries only its own gene's PERLoF score, as a float, or no perlof at all"""
+    two_genes = f'{bcsq(consequence="frameshift")},{bcsq(consequence="frameshift", gene="GENE2", transcript="ENST02")}'
+    rows = [make_row(f'BCSQ={two_genes};{BASE_INFO};perlof=ENSG_GREEN:0.75,ENSG_UNRELATED:0.1')]
+    output = run_streaming(tmp_path, monkeypatch, rows, header=PERLOF_VCF_HEADER)
+    assert [info['gene_id'] for info in output] == ['ENSG_GREEN', 'ENSG_OTHER']
+    assert output[0]['perlof'] == pytest.approx(0.75)
+    assert 'perlof' not in output[1]
+    assert VCF(str(tmp_path / 'labelled.vcf.gz')).get_header_type('perlof')['Type'] == 'Float'
+
+
+def test_perlof_missing_value(tmp_path, monkeypatch):
+    """echtvar's missing string, or no perlof header at all, both leave perlof absent"""
+    rows = [make_row(f'BCSQ={bcsq(consequence="frameshift")};{BASE_INFO};perlof=.')]
+    assert 'perlof' not in run_streaming(tmp_path, monkeypatch, rows, header=PERLOF_VCF_HEADER)[0]
+    rows = [make_row(f'BCSQ={bcsq(consequence="frameshift")};{BASE_INFO}')]
+    assert 'perlof' not in run_streaming(tmp_path, monkeypatch, rows)[0]
+
+
+def test_perlof_with_sample_subset(tmp_path, monkeypatch):
+    """the writer's own header still matches records when the reader is subset to the pedigree"""
+    header = PERLOF_VCF_HEADER.replace('\tmother_1\n', '\tmother_1\tunrelated\n')
+    gts = (*TRIO_GTS, '1/1:60:30')
+    rows = [make_row(f'BCSQ={bcsq(consequence="frameshift")};{BASE_INFO};perlof=ENSG_GREEN:0.25', gts=gts)]
+    output = run_streaming(tmp_path, monkeypatch, rows, header=header)
+    assert output[0]['perlof'] == pytest.approx(0.25)
+    labelled = VCF(str(tmp_path / 'labelled.vcf.gz'))
+    assert labelled.samples == ['male', 'father_1', 'mother_1']
+    assert [variant.genotypes for variant in labelled] == [[[0, 1, False], [0, 0, False], [0, 0, False]]]
 
 
 @pytest.mark.parametrize(

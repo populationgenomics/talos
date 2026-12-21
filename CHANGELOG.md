@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--changelog-start-->
 <!--latest-start-->
 
+[13.0.2]
+
+## Added
+
+  * PERLoF scores. Where annotation adds `perlof` (`params.perlof_echtvar`), `run_small_filtering.py` splits its `GENE1:score1,GENE2:score2` string per gene: each labelled row carries its own gene's score as a Float `perlof`, or no `perlof` if that gene has no score. The report shows it under In Silico Predictions in the variant drawer
+
 [13.0.1]
 
 ## Added

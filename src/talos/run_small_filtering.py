@@ -89,6 +89,18 @@ GNOMAD_SOURCE_FIELDS = {
 
 # per-transcript AlphaMissense INFO fields, folded into the csq string then dropped
 AM_INFO_FIELDS = ('am_transcript', 'am_class', 'am_score')
+# echtvar's missing_string for String fields
+MISSING_PERLOF = '.'
+
+# PERLoF scores, written by echtvar during annotation (echtvar/perlof_config.json) as one String holding every gene's
+# score: GENE1:score1,GENE2:score2. Each gene row carries only its own gene's score, as a Float
+PERLOF_FIELD = 'perlof'
+PERLOF_HEADER = {
+    'ID': PERLOF_FIELD,
+    'Number': '1',
+    'Type': 'Float',
+    'Description': 'PERLoF score for the gene in gene_id',
+}
 
 # INFO fields added to the labelled output
 NEW_INFO_HEADERS = [
@@ -115,6 +127,7 @@ NEW_INFO_HEADERS = [
     {'ID': 'gnomad_AF', 'Number': '1', 'Type': 'Float', 'Description': 'gnomAD joint AF'},
     {'ID': 'gnomad_HomAlt', 'Number': '1', 'Type': 'Integer', 'Description': 'gnomAD joint Hom-Alt count'},
     {'ID': 'gene_id', 'Number': '1', 'Type': 'String', 'Description': 'Green gene this row is labelled against'},
+    PERLOF_HEADER,
 ]
 
 
@@ -295,6 +308,20 @@ def structure_consequences(
         # unmapped symbols pass through unchanged
         csq['gene_id'] = symbol_to_ensg.get(csq['gene'], csq['gene'])
     return consequences
+
+
+def parse_perlof(value: str | None) -> dict[str, float]:
+    """The PERLoF INFO string (GENE1:score1,GENE2:score2) as {gene ID: score}. Empty if absent or missing ('.')."""
+    if not value or value == MISSING_PERLOF:
+        return {}
+    scores = {}
+    for entry in value.split(','):
+        gene_id, _sep, score = entry.partition(':')
+        try:
+            scores[gene_id] = float(score)
+        except ValueError:
+            continue
+    return scores
 
 
 def is_confident_benign(significance: str, stars: int) -> bool:
@@ -563,10 +590,31 @@ def prepare_output_header(reader: VCF):
         )
 
 
+def output_header(reader: VCF) -> str:
+    """
+    The reader's header, with perlof redeclared as a Float (PERLOF_HEADER).
+
+    The reader keeps the input's String declaration, as it still has to parse each record's multi-gene perlof string.
+    The line is replaced in place, so the writer's header IDs match the reader's and records are written unchanged.
+    """
+    perlof_line = (
+        '##INFO=<'
+        + ','.join(
+            f'{key}="{value}"' if key == 'Description' else f'{key}={value}' for key, value in PERLOF_HEADER.items()
+        )
+        + '>'
+    )
+    lines = [
+        perlof_line if line.startswith(f'##INFO=<ID={PERLOF_FIELD},') else line
+        for line in reader.raw_header.splitlines()
+    ]
+    return '\n'.join(lines) + '\n'
+
+
 def scrub_raw_info(variant: Variant):
-    """Remove the INFO fields we re-shape: BCSQ, and per-transcript AlphaMissense."""
+    """Remove the INFO fields we re-shape: BCSQ, per-transcript AlphaMissense, and the multi-gene perlof string."""
     for key in [key for key, _value in variant.INFO]:
-        if key == 'BCSQ' or key.startswith('gnomad_') or key in AM_INFO_FIELDS:
+        if key in {'BCSQ', PERLOF_FIELD} or key.startswith('gnomad_') or key in AM_INFO_FIELDS:
             del variant.INFO[key]
 
 
@@ -576,6 +624,7 @@ def write_gene_rows(
     consequences: list[dict],
     green_hits: list[str],
     base_flags: dict[str, int],
+    perlof_scores: dict[str, float],
 ) -> int:
     """Apply the per-gene categories, and write one labelled row per categorised green gene."""
     written = 0
@@ -624,6 +673,11 @@ def write_gene_rows(
             variant.INFO['csq'] = consequences_to_csq_string(gene_csqs)
         elif variant.INFO.get('csq') is not None:
             del variant.INFO['csq']
+        # likewise perlof: this gene's score, or absent
+        if (score := perlof_scores.get(gene_id)) is not None:
+            variant.INFO[PERLOF_FIELD] = score
+        elif variant.INFO.get(PERLOF_FIELD) is not None:
+            del variant.INFO[PERLOF_FIELD]
         variant.INFO['gene_id'] = gene_id
         ctx.writer.write_record(variant)
         written += 1
@@ -674,8 +728,9 @@ def label_variant(variant: Variant, ctx: StreamingContext) -> int:
         return 0
 
     base_flags = clinvar_category_flags(significance, stars, gene_ids, ctx.new_genes)
+    perlof_scores = parse_perlof(variant.INFO.get(PERLOF_FIELD))
 
-    # scrub the BCSQ and per-transcript alphamissense
+    # scrub the BCSQ, per-transcript alphamissense, and multi-gene perlof
     scrub_raw_info(variant)
     variant.INFO['clinvar_significance'] = significance
     variant.INFO['clinvar_stars'] = stars
@@ -684,7 +739,7 @@ def label_variant(variant: Variant, ctx: StreamingContext) -> int:
     for key, value in gnomad_values.items():
         variant.INFO[key] = value
 
-    return write_gene_rows(variant, ctx, consequences, green_hits, base_flags)
+    return write_gene_rows(variant, ctx, consequences, green_hits, base_flags, perlof_scores)
 
 
 def de_novo_is_disabled() -> bool:
@@ -767,7 +822,8 @@ def main(
     require_gnomad_fields(reader)
     prepare_output_header(reader)
 
-    writer = Writer(vcf_out, reader, mode='wz')
+    # the writer has its own header, with perlof as a per-gene Float
+    writer = Writer.from_string(vcf_out, output_header(reader), mode='wz')
 
     trios = None
     if de_novo_is_disabled():
