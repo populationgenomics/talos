@@ -16,6 +16,9 @@ process EncodePerlof {
         """
         set -euo pipefail
 
+        # polars sizes its thread pool from the host's cores, not the container's allocation - each thread adds buffers
+        export POLARS_MAX_THREADS=${task.cpus}
+
         python -m talos.scripts.parse_perlof \
             --input ${parquet} \
             --output ${stem}.vcf.gz
