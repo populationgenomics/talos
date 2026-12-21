@@ -2,7 +2,7 @@ process EncodePerlof {
     container params.container
     publishDir { publish_dir }, mode: 'copy'
 
-    // PERLoF scores, one row per variant per gene, collapsed to one record per variant (perlof=GENE1:s1,GENE2:s2)
+    // PERLoF scores, one row per variant per gene, collapsed to one record per variant holding the highest score
     // and encoded for echtvar. Writes <stem>.vcf.gz, the intermediate VCF, and <stem>.zip
     input:
         path parquet

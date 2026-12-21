@@ -10,7 +10,7 @@ The specific annotations are:
 
 - gnomAD v4.1 frequencies and alphamissense annotations, applied using echtvar
 - optionally, AlphaGenome AVI SNV scores (avi_raw, avi_phred), also echtvar, if params.avi_snv_echtvar exists
-- optionally, PERLoF scores (perlof, as GENE1:score1,GENE2:score2), also echtvar, if params.perlof_echtvar exists
+- optionally, PERLoF scores (perlof, the highest score across genes), also echtvar, if params.perlof_echtvar exists
 - optionally, SpliceAI2 scores (spliceai2_summary_score, donor_gain, donor_loss, acceptor_gain, acceptor_loss), also
   echtvar, if params.spliceai2_echtvar is set - it must then exist
 - Transcript consequences, using bcftools csq

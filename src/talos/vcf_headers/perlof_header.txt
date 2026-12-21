@@ -1,6 +1,6 @@
 ##fileformat=VCFv4.2
 ##FILTER=<ID=PASS,Description="All filters passed">
-##INFO=<ID=perlof,Number=1,Type=String,Description="PERLoF scores (GENCODE 47) as gene_id:score, comma-delimited where a variant hits more than one gene">
+##INFO=<ID=perlof,Number=1,Type=Float,Description="Highest PERLoF score (GENCODE 47) across all genes the variant hits">
 ##contig=<ID=chr1,length=248956422,assembly=GRCh38>
 ##contig=<ID=chr2,length=242193529,assembly=GRCh38>
 ##contig=<ID=chr3,length=198295559,assembly=GRCh38>
