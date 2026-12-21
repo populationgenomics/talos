@@ -132,13 +132,20 @@ def make_pedigree(tmp_path):
     return str(ped_path)
 
 
-def run_streaming(tmp_path, monkeypatch, rows: list[str], new_gene: bool = False, pm5: dict | None = None):
+def run_streaming(
+    tmp_path,
+    monkeypatch,
+    rows: list[str],
+    new_gene: bool = False,
+    pm5: dict | None = None,
+    header: str = VCF_HEADER,
+):
     """Run the full streaming process over constructed rows, returning the labelled output variants."""
     monkeypatch.setattr('talos.run_small_filtering.config_retrieve', fake_config_retrieve)
     monkeypatch.setattr('talos.vcf_streaming.config_retrieve', fake_config_retrieve)
 
     vcf_path = tmp_path / 'input.vcf'
-    vcf_path.write_text(VCF_HEADER + ''.join(f'{row}\n' for row in rows))
+    vcf_path.write_text(header + ''.join(f'{row}\n' for row in rows))
 
     panel = PanelApp(
         genes={
@@ -601,6 +608,20 @@ def test_two_green_genes_exploded(tmp_path, monkeypatch):
     for info in output:
         csq_dict = dict(zip(CSQ_STRING_CONFIG, info['csq'].split('|'), strict=True))
         assert csq_dict['gene_id'] == info['gene_id']
+
+
+# the echtvar-annotated input carries perlof as one Float per variant, the highest score across its genes
+PERLOF_HEADER_LINE = '##INFO=<ID=perlof,Number=1,Type=Float,Description="Highest PERLoF score">\n'
+PERLOF_VCF_HEADER = VCF_HEADER.replace('##FORMAT=<ID=GT,', f'{PERLOF_HEADER_LINE}##FORMAT=<ID=GT,', 1)
+
+
+def test_perlof_passes_through(tmp_path, monkeypatch):
+    """the variant's single PERLoF score is carried unchanged onto every gene row"""
+    two_genes = f'{bcsq(consequence="frameshift")},{bcsq(consequence="frameshift", gene="GENE2", transcript="ENST02")}'
+    rows = [make_row(f'BCSQ={two_genes};{BASE_INFO};perlof=0.75')]
+    output = run_streaming(tmp_path, monkeypatch, rows, header=PERLOF_VCF_HEADER)
+    assert [info['gene_id'] for info in output] == ['ENSG_GREEN', 'ENSG_OTHER']
+    assert [info['perlof'] for info in output] == [pytest.approx(0.75), pytest.approx(0.75)]
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ The data prepared in this workflow is:
 - BED file representing ROI for all Ensembl genes
 - The reference FASTA index (.fai), saved alongside the FASTA rather than in processed_annotations
 - Optional: AlphaGenome AVI SNV scores, encoded for echtvar (only if params.avi_snv is present)
+- Optional: PERLoF scores, collapsed per variant and encoded for echtvar (only if params.perlof_parquet is present)
 - Optional: SpliceAI2 precomputed SNV and indel scores, encoded for echtvar (only if params.spliceai2_echtvar is set)
 
 Every step is skipped if its product already exists. Each process publishes what it makes straight to
@@ -31,6 +32,7 @@ include { EncodeAlphaMissense } from './nextflow/modules/prep/EncodeAlphaMissens
 include { EncodeClinvarEchtvar } from './nextflow/modules/prep/EncodeClinvarEchtvar/main'
 include { EncodeMitimpact } from './nextflow/modules/prep/EncodeMitimpact/main'
 include { EncodeMitotip } from './nextflow/modules/prep/EncodeMitotip/main'
+include { EncodePerlof } from './nextflow/modules/prep/EncodePerlof/main'
 include { IndexReference } from './nextflow/modules/prep/IndexReference/main'
 include { MakeClinvarbitrationPm5 } from './nextflow/modules/prep/MakeClinvarbitrationPm5/main'
 include { ResummariseRawSubmissions } from './nextflow/modules/prep/ResummariseRawSubmissions/main'
@@ -84,6 +86,24 @@ workflow {
             )
         } else {
             println "No AlphaGenome AVI SNV scores at params.avi_snv (${params.avi_snv}), skipping the AVI echtvar archive"
+        }
+    }
+
+    // optional: PERLoF scores, encoded for echtvar. Built once, from the source parquet if it's present, and
+    // published to params.perlof_echtvar
+    if (params.perlof_echtvar && !file(params.perlof_echtvar).exists()) {
+        if (params.perlof_parquet && file(params.perlof_parquet).exists()) {
+            def perlof_echtvar = file(params.perlof_echtvar)
+            if (perlof_echtvar.extension != 'zip') {
+                error("params.perlof_echtvar must end in .zip, not ${params.perlof_echtvar}")
+            }
+            EncodePerlof(
+                file(params.perlof_parquet, checkIfExists: true),
+                perlof_echtvar.parent,
+                perlof_echtvar.baseName,
+            )
+        } else {
+            println "No PERLoF scores at params.perlof_parquet (${params.perlof_parquet}), skipping the PERLoF echtvar archive"
         }
     }
 

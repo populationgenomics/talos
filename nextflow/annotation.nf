@@ -10,6 +10,7 @@ The specific annotations are:
 
 - gnomAD v4.1 frequencies and alphamissense annotations, applied using echtvar
 - optionally, AlphaGenome AVI SNV scores (avi_raw, avi_phred), also echtvar, if params.avi_snv_echtvar exists
+- optionally, PERLoF scores (perlof, the highest score across genes), also echtvar, if params.perlof_echtvar exists
 - optionally, SpliceAI2 scores (spliceai2_summary_score, donor_gain, donor_loss, acceptor_gain, acceptor_loss), also
   echtvar, if params.spliceai2_echtvar is set - it must then exist
 - Transcript consequences, using bcftools csq
@@ -84,6 +85,12 @@ workflow ANNOTATION {
     // Cohorts already annotated are reused as they are - delete their annotated directory to add the AVI scores
     ch_avi_zip = (params.avi_snv_echtvar && file(params.avi_snv_echtvar).exists())
         ? channel.value(file(params.avi_snv_echtvar))
+        : channel.value([])
+
+    // Optional, built by preparation.nf from params.perlof_parquet. Absent, [] stages nothing and AnnotateShard skips it.
+    // Cohorts already annotated are reused as they are - delete their annotated directory to add the PERLoF scores
+    ch_perlof_zip = (params.perlof_echtvar && file(params.perlof_echtvar).exists())
+        ? channel.value(file(params.perlof_echtvar))
         : channel.value([])
 
     // Optional, built by preparation.nf from params.spliceai2_snv/indel. Unset (null), [] stages nothing and
@@ -213,6 +220,7 @@ workflow ANNOTATION {
         ch_gnomad_zip,
         ch_alphamissense_zip,
         ch_avi_zip,
+        ch_perlof_zip,
         ch_spliceai2_zip,
         ch_gff,
         ch_ref_genome,

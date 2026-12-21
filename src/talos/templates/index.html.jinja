@@ -568,6 +568,9 @@
                 if (variantData.info.avi_phred !== undefined && variantData.info.avi_phred !== null && variantData.info.avi_phred !== 'missing') {
                     html += 'AG AVI (PHRED): ' + parseFloat(variantData.info.avi_phred).toFixed(2) + '<br>';
                 }
+                if (variantData.info.perlof !== undefined && variantData.info.perlof !== null && !isNaN(parseFloat(variantData.info.perlof))) {
+                    html += 'PERLoF: ' + parseFloat(variantData.info.perlof).toFixed(3) + '<br>';
+                }
                 if (variantData.info.spliceai2_summary_score) {
                     var variantRef = {
                         chrom: rowData.variantCoords.split(':')[0],
