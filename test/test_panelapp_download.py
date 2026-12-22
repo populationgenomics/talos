@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from talos.download_panelapp import (
     PANEL_TEMPLATE_URL,
     PANELS_ENDPOINT,
@@ -212,6 +214,27 @@ def test_parse_panel_includes_all_when_threshold_one(panel_activities):
     assert 'ENSGAMBER' in result
     assert 'ENSGRED' in result
     assert result['ENSGRED']['confidence_level'] == 1
+
+
+@pytest.mark.parametrize(
+    ('entries', 'expected'),
+    [
+        ([(3, 'biallelic'), (1, 'monoallelic')], (3, 'biallelic')),
+        ([(1, 'monoallelic'), (3, 'biallelic')], (3, 'biallelic')),
+        ([(1, 'unknown'), (3, 'biallelic'), (2, 'monoallelic')], (3, 'biallelic')),
+        # ties at the highest confidence take the most lenient MOI, lower confidence MOIs are ignored
+        ([(3, 'biallelic'), (3, 'monoallelic')], (3, 'monoallelic')),
+        ([(1, 'both'), (3, 'monoallelic'), (3, 'both, a')], (3, 'both, a')),
+        ([(3, 'unknown'), (3, 'monoallelic')], (3, 'monoallelic')),
+        ([(3, 'unknown'), (3, 'unknown')], (3, 'unknown')),
+    ],
+)
+def test_parse_panel_superpanel_keeps_highest_confidence(entries, expected):
+    """a gene repeated within a (super)panel takes confidence and MOI from its highest confidence entry"""
+    genes = [_make_gene('REPEAT', confidence) | {'moi': moi} for confidence, moi in entries]
+    result = parse_panel(panel_data={'genes': genes}, panel_activities=[])
+    assert list(result) == ['ENSGREPEAT']
+    assert (result['ENSGREPEAT']['confidence_level'], result['ENSGREPEAT']['moi']) == expected
 
 
 def test_downloaded_panel_app_gene_panel_detail_confidence():

@@ -45,6 +45,7 @@ from talos.models import (
     HpoTerm,
     PanelShort,
 )
+from talos.unified_panelapp_parser import IRRELEVANT_MOI, ORDERED_MOIS, get_simple_moi
 from talos.utils import get_json_response
 
 ENTITY_TYPE_CONSTANT = 'entity_type'
@@ -142,42 +143,63 @@ def parse_panel_activity(panel_activity: list[dict]) -> dict[str, str]:
     return return_dict
 
 
+def most_lenient_moi(mois: list[str], chrom: str) -> str:
+    """pick the most lenient of these PanelApp MOI Strings, irrelevant MOIs (e.g. unknown) are a last resort"""
+
+    def sort_key(moi: str) -> tuple[bool, int]:
+        return moi in IRRELEVANT_MOI, ORDERED_MOIS.index(get_simple_moi({moi}, chrom))
+
+    return min(mois, key=sort_key)
+
+
 def parse_panel(
     panel_data: dict[str, str | list[dict]],
     panel_activities: list[dict],
 ) -> dict:
     """
+    Reduce a panel to one entry per gene, using the most lenient MOI seen at the highest confidence
 
     Args:
-        panel_data ():
-        panel_activities ():
-    """
+        panel_data (dict): panel content, as returned by get_single_panel
+        panel_activities (list[dict]): activity log for this panel
 
-    # this will contain a range of bits, indexed on ENSG
-    panel_gene_content: dict = {}
+    Returns:
+        dict, indexed on ENSG
+    """
 
     green_dates: dict[str, str] = parse_panel_activity(panel_activities)
 
-    # iterate over the genes in this panel result
+    # superpanels gather genes from multiple child panels, so the same gene can appear repeatedly with a different
+    # MOI/confidence. Keep the highest confidence entry per ENSG, and every MOI seen at that confidence
+    best_entries: dict[str, dict] = {}
+    best_mois: dict[str, list[str]] = {}
     for gene in panel_data['genes']:
         # please the linter
         if not isinstance(gene, dict):
             raise TypeError(f'Gene {gene} is not a dict')
 
-        symbol: str = gene['symbol']
         ensg: str = gene['ensg']
 
         # no ENSG at all, skip completely
         if not ensg:
-            logger.info(f'Gene {symbol}/{ensg} removed for lack of chrom or ENSG annotation')
+            logger.info(f'Gene {gene["symbol"]}/{ensg} removed for lack of chrom or ENSG annotation')
             continue
 
+        if ensg not in best_entries or gene['confidence_level'] > best_entries[ensg]['confidence_level']:
+            best_entries[ensg] = gene
+            best_mois[ensg] = [gene['moi']]
+        elif gene['confidence_level'] == best_entries[ensg]['confidence_level']:
+            best_mois[ensg].append(gene['moi'])
+
+    # this will contain a range of bits, indexed on ENSG
+    panel_gene_content: dict = {}
+    for ensg, gene in best_entries.items():
         panel_gene_content[ensg] = {
-            'symbol': symbol,
+            'symbol': gene['symbol'],
             'chrom': gene['chrom'],
             'location': gene['location'],
-            'moi': gene['moi'],
-            'green_date': green_dates.get(symbol, REALLY_OLD),
+            'moi': most_lenient_moi(best_mois[ensg], gene['chrom']),
+            'green_date': green_dates.get(gene['symbol'], REALLY_OLD),
             'confidence_level': gene['confidence_level'],
         }
 
