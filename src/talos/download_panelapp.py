@@ -45,6 +45,7 @@ from talos.models import (
     HpoTerm,
     PanelShort,
 )
+from talos.unified_panelapp_parser import IRRELEVANT_MOI, ORDERED_MOIS, get_simple_moi
 from talos.utils import get_json_response
 
 ENTITY_TYPE_CONSTANT = 'entity_type'
@@ -142,42 +143,82 @@ def parse_panel_activity(panel_activity: list[dict]) -> dict[str, str]:
     return return_dict
 
 
+def most_lenient_moi(mois: list[str], chrom: str) -> str:
+    """pick the most lenient of these PanelApp MOI Strings, irrelevant MOIs (e.g. unknown) are a last resort"""
+
+    def sort_key(moi: str) -> tuple[bool, int]:
+        return moi in IRRELEVANT_MOI, ORDERED_MOIS.index(get_simple_moi({moi}, chrom))
+
+    return min(mois, key=sort_key)
+
+
+def highest_confidence_entries(entries: list[dict]) -> dict[str, dict]:
+    """
+    Reduce a panel's genes or STRs to one entry per ENSG
+
+    Superpanels gather content from multiple child panels, so the same gene can appear repeatedly with a different
+    MOI/confidence. Keep the highest confidence entry, with the most lenient MOI seen at that confidence
+
+    Args:
+        entries (list[dict]): genes or STRs, as returned by get_single_panel
+
+    Returns:
+        dict, indexed on ENSG
+    """
+    best_entries: dict[str, dict] = {}
+    best_mois: dict[str, list[str]] = {}
+    for entry in entries:
+        ensg = entry['ensg']
+        if ensg not in best_entries or entry['confidence_level'] > best_entries[ensg]['confidence_level']:
+            best_entries[ensg] = entry
+            best_mois[ensg] = [entry['moi']]
+        elif entry['confidence_level'] == best_entries[ensg]['confidence_level']:
+            best_mois[ensg].append(entry['moi'])
+
+    return {
+        ensg: entry | {'moi': most_lenient_moi(best_mois[ensg], entry['chrom'])} for ensg, entry in best_entries.items()
+    }
+
+
 def parse_panel(
     panel_data: dict[str, str | list[dict]],
     panel_activities: list[dict],
 ) -> dict:
     """
+    Reduce a panel to one entry per gene, using the most lenient MOI seen at the highest confidence
 
     Args:
-        panel_data ():
-        panel_activities ():
-    """
+        panel_data (dict): panel content, as returned by get_single_panel
+        panel_activities (list[dict]): activity log for this panel
 
-    # this will contain a range of bits, indexed on ENSG
-    panel_gene_content: dict = {}
+    Returns:
+        dict, indexed on ENSG
+    """
 
     green_dates: dict[str, str] = parse_panel_activity(panel_activities)
 
-    # iterate over the genes in this panel result
+    usable_genes: list[dict] = []
     for gene in panel_data['genes']:
         # please the linter
         if not isinstance(gene, dict):
             raise TypeError(f'Gene {gene} is not a dict')
 
-        symbol: str = gene['symbol']
-        ensg: str = gene['ensg']
-
         # no ENSG at all, skip completely
-        if not ensg:
-            logger.info(f'Gene {symbol}/{ensg} removed for lack of chrom or ENSG annotation')
+        if not gene['ensg']:
+            logger.info(f'Gene {gene["symbol"]}/{gene["ensg"]} removed for lack of chrom or ENSG annotation')
             continue
 
+        usable_genes.append(gene)
+
+    # this will contain a range of bits, indexed on ENSG
+    panel_gene_content: dict = {}
+    for ensg, gene in highest_confidence_entries(usable_genes).items():
         panel_gene_content[ensg] = {
-            'symbol': symbol,
+            'symbol': gene['symbol'],
             'chrom': gene['chrom'],
             'location': gene['location'],
             'moi': gene['moi'],
-            'green_date': green_dates.get(symbol, REALLY_OLD),
+            'green_date': green_dates.get(gene['symbol'], REALLY_OLD),
             'confidence_level': gene['confidence_level'],
         }
 
@@ -433,8 +474,7 @@ def main(output: str):
                 )
 
         # get the STR content from the raw data
-        for str_data in panel_data.get('strs', []):
-            str_gene = str_data['ensg']
+        for str_gene, str_data in highest_confidence_entries(panel_data.get('strs', [])).items():
             if prev_str_data := collected_panel_data.strs.get(str_gene):
                 prev_str_data.panels[panel_id] = DownloadedPanelAppPanel(
                     moi=str_data['moi'],

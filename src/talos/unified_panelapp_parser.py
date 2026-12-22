@@ -244,7 +244,7 @@ def get_simple_moi(input_mois: set[str], chrom: str) -> str:
             case _:
                 continue
 
-    # adda default - solves the all-irrelevant or empty-input cases
+    # add a default - solves the all-irrelevant or empty-input cases
     if not simplified_mois:
         return default
 

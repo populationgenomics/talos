@@ -17,11 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--changelog-start-->
 <!--latest-start-->
 
-[13.0.3]
+[13.0.4]
 
 ## Added
 
   * PERLoF scores. `preparation.nf` collapses the per-gene PERLoF scores to each variant's highest score, encoded for echtvar as a single Float `perlof` (`params.perlof_echtvar`). Annotation adds it, and it passes through `run_small_filtering.py` unchanged onto every gene row. The report shows it under In Silico Predictions in the variant drawer
+
+[13.0.3]
+
+## Fixed
+
+  * `download_panelapp.py`: a gene or STR gene listed more than once on a panel (superpanels, which gather several child panels) now takes its MOI and confidence from the highest confidence entry, instead of the last one listed. If several entries tie, the most lenient MOI is used. Thanks to @madhavajay for spotting this buggy corner case.
 
 [13.0.1]
 
