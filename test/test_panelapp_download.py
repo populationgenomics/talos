@@ -8,6 +8,7 @@ from talos.download_panelapp import (
     get_latest_ensembl_data,
     get_panels_and_hpo_terms,
     get_single_panel,
+    main,
     parse_panel,
     parse_panel_activity,
 )
@@ -235,6 +236,38 @@ def test_parse_panel_superpanel_keeps_highest_confidence(entries, expected):
     result = parse_panel(panel_data={'genes': genes}, panel_activities=[])
     assert list(result) == ['ENSGREPEAT']
     assert (result['ENSGREPEAT']['confidence_level'], result['ENSGREPEAT']['moi']) == expected
+
+
+def test_main_strs_keep_highest_confidence(monkeypatch, tmp_path):
+    """an STR gene repeated within a panel takes the most lenient MOI at the highest confidence, not the last listed"""
+    template = {
+        'ensg': 'ENSG1',
+        'symbol': 'GENE1',
+        'chrom': 'X',
+        'location': 'X:1-2',
+        'normal_repeats': 10,
+        'pathogenic_repeats': 20,
+        'repeat_unit': 'CAG',
+    }
+    strs = [
+        template | {'name': 'RED', 'moi': 'both', 'confidence_level': 1},
+        template | {'name': 'GREEN', 'moi': 'x-linked biallelic', 'confidence_level': 3},
+        template | {'name': 'GREEN', 'moi': 'monoallelic', 'confidence_level': 3},
+        template | {'name': 'AMBER', 'moi': 'both', 'confidence_level': 2},
+    ]
+
+    async def fake_panels(_panel_ids: set[int], activities: bool = False) -> dict:
+        return {1: [] if activities else {'name': 'P', 'version': '1', 'genes': [], 'strs': strs, 'regions': []}}
+
+    monkeypatch.setattr('talos.download_panelapp.get_panels_and_hpo_terms', lambda: {1: []})
+    monkeypatch.setattr('talos.download_panelapp.get_all_known_panels', fake_panels)
+
+    output = tmp_path / 'panelapp.json'
+    main(str(output))
+    result = DownloadedPanelApp.model_validate_json(output.read_text())
+    assert result.strs['ENSG1'].name == 'GREEN'
+    assert result.strs['ENSG1'].panels[1].confidence == 3
+    assert result.strs['ENSG1'].panels[1].moi == 'monoallelic'
 
 
 def test_downloaded_panel_app_gene_panel_detail_confidence():

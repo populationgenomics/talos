@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Fixed
 
-  * `download_panelapp.py`: a gene listed more than once on a panel (superpanels, which gather several child panels) now takes its MOI and confidence from the highest confidence entry, instead of the last one listed. If several entries tie, the most lenient MOI is used
+  * `download_panelapp.py`: a gene or STR gene listed more than once on a panel (superpanels, which gather several child panels) now takes its MOI and confidence from the highest confidence entry, instead of the last one listed. If several entries tie, the most lenient MOI is used. Thanks to @madhavajay for spotting this buggy corner case.
 
 [13.0.1]
 

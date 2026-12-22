@@ -152,6 +152,34 @@ def most_lenient_moi(mois: list[str], chrom: str) -> str:
     return min(mois, key=sort_key)
 
 
+def highest_confidence_entries(entries: list[dict]) -> dict[str, dict]:
+    """
+    Reduce a panel's genes or STRs to one entry per ENSG
+
+    Superpanels gather content from multiple child panels, so the same gene can appear repeatedly with a different
+    MOI/confidence. Keep the highest confidence entry, with the most lenient MOI seen at that confidence
+
+    Args:
+        entries (list[dict]): genes or STRs, as returned by get_single_panel
+
+    Returns:
+        dict, indexed on ENSG
+    """
+    best_entries: dict[str, dict] = {}
+    best_mois: dict[str, list[str]] = {}
+    for entry in entries:
+        ensg = entry['ensg']
+        if ensg not in best_entries or entry['confidence_level'] > best_entries[ensg]['confidence_level']:
+            best_entries[ensg] = entry
+            best_mois[ensg] = [entry['moi']]
+        elif entry['confidence_level'] == best_entries[ensg]['confidence_level']:
+            best_mois[ensg].append(entry['moi'])
+
+    return {
+        ensg: entry | {'moi': most_lenient_moi(best_mois[ensg], entry['chrom'])} for ensg, entry in best_entries.items()
+    }
+
+
 def parse_panel(
     panel_data: dict[str, str | list[dict]],
     panel_activities: list[dict],
@@ -169,36 +197,27 @@ def parse_panel(
 
     green_dates: dict[str, str] = parse_panel_activity(panel_activities)
 
-    # superpanels gather genes from multiple child panels, so the same gene can appear repeatedly with a different
-    # MOI/confidence. Keep the highest confidence entry per ENSG, and every MOI seen at that confidence
-    best_entries: dict[str, dict] = {}
-    best_mois: dict[str, list[str]] = {}
+    usable_genes: list[dict] = []
     for gene in panel_data['genes']:
         # please the linter
         if not isinstance(gene, dict):
             raise TypeError(f'Gene {gene} is not a dict')
 
-        ensg: str = gene['ensg']
-
         # no ENSG at all, skip completely
-        if not ensg:
-            logger.info(f'Gene {gene["symbol"]}/{ensg} removed for lack of chrom or ENSG annotation')
+        if not gene['ensg']:
+            logger.info(f'Gene {gene["symbol"]}/{gene["ensg"]} removed for lack of chrom or ENSG annotation')
             continue
 
-        if ensg not in best_entries or gene['confidence_level'] > best_entries[ensg]['confidence_level']:
-            best_entries[ensg] = gene
-            best_mois[ensg] = [gene['moi']]
-        elif gene['confidence_level'] == best_entries[ensg]['confidence_level']:
-            best_mois[ensg].append(gene['moi'])
+        usable_genes.append(gene)
 
     # this will contain a range of bits, indexed on ENSG
     panel_gene_content: dict = {}
-    for ensg, gene in best_entries.items():
+    for ensg, gene in highest_confidence_entries(usable_genes).items():
         panel_gene_content[ensg] = {
             'symbol': gene['symbol'],
             'chrom': gene['chrom'],
             'location': gene['location'],
-            'moi': most_lenient_moi(best_mois[ensg], gene['chrom']),
+            'moi': gene['moi'],
             'green_date': green_dates.get(gene['symbol'], REALLY_OLD),
             'confidence_level': gene['confidence_level'],
         }
@@ -455,8 +474,7 @@ def main(output: str):
                 )
 
         # get the STR content from the raw data
-        for str_data in panel_data.get('strs', []):
-            str_gene = str_data['ensg']
+        for str_gene, str_data in highest_confidence_entries(panel_data.get('strs', [])).items():
             if prev_str_data := collected_panel_data.strs.get(str_gene):
                 prev_str_data.panels[panel_id] = DownloadedPanelAppPanel(
                     moi=str_data['moi'],
