@@ -42,6 +42,7 @@ dependencies=[
     'tabulate>=0.8.9',
     'tenacity>=9.0.0',
     'toml==0.10.2',
+    'wcmatch==13.0',
 ]
 
 [project.optional-dependencies]
