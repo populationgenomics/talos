@@ -171,5 +171,5 @@ replace = "talos:{new_version}"
 
 [[tool.bumpversion.files]]
 filename = "talos.def"
-search = "Version={current_version}"
-replace = "Version={new_version}"
+search = "VERSION={current_version}"
+replace = "VERSION={new_version}"
