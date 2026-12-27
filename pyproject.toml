@@ -168,3 +168,8 @@ replace = "talos:{new_version}"
 filename = "docs/getting-started.md"
 search = "talos:{current_version}"
 replace = "talos:{new_version}"
+
+[[tool.bumpversion.files]]
+filename = "talos.def"
+search = "Version {current_version}"
+replace = "Version {new_version}"
