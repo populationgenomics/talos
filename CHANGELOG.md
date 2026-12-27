@@ -17,15 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--changelog-start-->
 <!--latest-start-->
 
+[13.0.5]
+
+## Security
+
+  * `Dockerfile` pins the sha256 of the bcftools and echtvar release downloads, and the build fails on a mismatch. Update each hash along with its version (#653)
+
 [13.0.4]
 
 ## Added
 
   * PERLoF scores. `preparation.nf` collapses the per-gene PERLoF scores to each variant's highest score, encoded for echtvar as a single Float `perlof` (`params.perlof_echtvar`). Annotation adds it, and it passes through `run_small_filtering.py` unchanged onto every gene row. The report shows it under In Silico Predictions in the variant drawer
-
-## Security
-
-  * `Dockerfile` pins the sha256 of the bcftools and echtvar release downloads, and the build fails on a mismatch. Update each hash along with its version (#653)
 
 [13.0.3]
 
