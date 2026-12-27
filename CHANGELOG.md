@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--changelog-start-->
 <!--latest-start-->
 
+[13.0.5]
+
+## Security
+
+  * `Dockerfile` pins the sha256 of the bcftools and echtvar release downloads, and the build fails on a mismatch. Update each hash along with its version (#653)
+
 [13.0.4]
 
 ## Added
