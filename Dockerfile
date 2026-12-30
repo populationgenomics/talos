@@ -1,6 +1,6 @@
 # The single Talos image - the Python package, bcftools/htslib, echtvar, and SVAFotate.
 #
-# build with "docker build -t talos:13.0.6 ."
+# build with "docker build -t talos:<version> ."
 
 FROM python:3.13-slim-trixie AS base
 
@@ -57,7 +57,6 @@ COPY --from=compiler /bcftools_install/usr/local/libexec/bcftools/* /usr/local/l
 
 ARG ECHTVAR_VERSION=v0.2.4
 ARG ECHTVAR_SHA256=2c425bad9a4e6aeeade5eeec229e7f887d7385642a0aada3a03909b6303f1e09
-ENV VERSION=13.0.6
 
 RUN wget -q -O /bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar-${ECHTVAR_VERSION}-x86_64-unknown-linux-musl" && \
     echo "${ECHTVAR_SHA256}  /bin/echtvar" | sha256sum -c - && \

@@ -19,14 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 See the v13 release note for the most recent backwards-incompatible changes.
 
-[13.0.6]
+[13.0.5]
 
 ## Fixed
 
   * `CreateTalosHTML` strips `ValidateMOI.ignore_categories` from every variant, so a category carried forward from a previous run no longer reaches the report once it's ignored. Variants left with no categories, only `phenotype_match` categories without a match, or only `support_categories` in a solo call, are removed, along with comp-het calls relying on them. The report's summary table is recalculated to match. The results JSON is unchanged
-  * This is done during report generation, as the HPO Flagging Stage where some of these rules are applied still retains ignored categories, and that output JSON is fed into future runs. Losing these variants there would mean the history is purged of temporarily ignored categories forever. 
+  * This is done during report generation, as the HPO Flagging Stage where some of these rules are applied still retains ignored categories, and that output JSON is fed into future runs. Losing these variants there would mean the history is purged of temporarily ignored categories forever.
 
-[13.0.5]
+## Changed
+
+  * `pyproject.toml` is the single source of the Talos version, bumped with `uv version --bump <part>`. `params.container` in `nextflow.config` is the only copy to edit by hand. `bump-my-version` is removed, and the Docker and Apptainer images no longer set a `VERSION` environment variable
+
 
 ## Security
 
