@@ -14,7 +14,7 @@ https://www.cell.com/ajhg/abstract/S0002-9297(26)00412-X
 
 ## **Overview**
 
-As of version 13.0.6, **Talos** has been rebuilt, removing Spark/Hail in favour of running directly on sharded VCFs. If you have previously deployed Talos, see the [Migrating to Talos 13](docs/Migration-13.md) section below to understand the differences in inputs and outputs for the two versions. Although this repository is the same, `Talos 1` is used here to indicate changes prior to 13.0.6.
+As of version 13.0.0, **Talos** has been rebuilt, removing Spark/Hail in favour of running directly on sharded VCFs. If you have previously deployed Talos, see the [Migrating to Talos 13](docs/Migration-13.md) section below to understand the differences in inputs and outputs for the two versions. Although this repository is the same, `Talos 1` is used here to indicate changes prior to 13.0.0.
 
 ---
 
@@ -80,10 +80,10 @@ There are 3 main file paths you need to provide. The default locations for these
 
 - Docker
 
-To build the Docker image:
+To build the Docker image, replacing `<version>` with the tag in `params.container` (`nextflow.config`):
 
 ```
-docker build -t talos:13.0.6 .
+docker build -t "talos:<version>" .
 ```
 
 ### **2. Download Annotation Resources**

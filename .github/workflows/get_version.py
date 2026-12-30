@@ -3,18 +3,13 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 
 
-def extract_version_from_file(file_path: str) -> str | None:
-    """
-    Extract the version from a Dockerfile by searching for a line like:
-    ENV VERSION=1.0.0
-    """
-    with open(file_path) as f:
-        content = f.read()
-    pattern = re.compile(r'^\s*ENV\s+VERSION\s*=\s*([^\s]+)', re.MULTILINE)
-    match = pattern.search(content)
-    return match.group(1) if match else None
+def get_project_version(file_path: str) -> str:
+    """Read [project].version from pyproject.toml, the single source of truth for the Talos version."""
+    with open(file_path, 'rb') as f:
+        return tomllib.load(f)['project']['version']
 
 
 def get_next_version_tag(folder: str, version: str) -> str:
@@ -54,12 +49,8 @@ def get_next_version_tag(folder: str, version: str) -> str:
 
 
 def main():
-    dockerfile_name = 'Dockerfile'
     container_name = 'talos'
-    current_version = extract_version_from_file(dockerfile_name)
-    if current_version is None:
-        # Throw an error here
-        raise NotImplementedError('The Dockerfile needs to contain a version string in the format "ENV VERSION=x.x.x"')
+    current_version = get_project_version('pyproject.toml')
 
     # Determine the next available tag based on current_version.
     new_tag = get_next_version_tag(container_name, current_version)

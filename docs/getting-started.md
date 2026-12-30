@@ -44,10 +44,10 @@ There are 3 main file paths you need to provide. The default locations for these
 
 - Docker
 
-To build the Docker image:
+To build the Docker image, replacing `<version>` with the tag in `params.container` (`nextflow.config`):
 
 ```
-docker build -t talos:13.0.6 .
+docker build -t "talos:<version>" .
 ```
 
 ### **2. Download Annotation Resources**
