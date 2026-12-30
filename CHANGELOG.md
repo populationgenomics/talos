@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--changelog-start-->
 <!--latest-start-->
 
+[Unreleased]
+
+## Fixed
+
+  * `CreateTalosHTML` strips `ValidateMOI.ignore_categories` from every variant, so a category carried forward from a previous run no longer reaches the report once it's ignored. Variants left with no categories, only `phenotype_match` categories without a match, or only `support_categories` in a solo call, are removed, along with comp-het calls relying on them. The report's summary table is recalculated to match. The results JSON is unchanged
+
 [13.0.5]
 
 ## Security

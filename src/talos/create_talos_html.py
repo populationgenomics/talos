@@ -23,6 +23,7 @@ from cloudpathlib.anypath import to_anypath
 from loguru import logger
 
 from talos.config import config_retrieve
+from talos.hpo_flagging import remove_phenotype_required_variants
 from talos.models import (
     GeneDetail,
     PanelApp,
@@ -36,7 +37,7 @@ from talos.models import (
     StructuralVariant,
 )
 from talos.static_values import get_granular_date
-from talos.utils import read_json_from_path
+from talos.utils import generate_summary_stats, get_categories_translated, read_json_from_path
 
 JINJA_TEMPLATE_DIR = Path(__file__).absolute().parent / 'templates'
 MIN_REPORT_SIZE: int = 10
@@ -187,6 +188,47 @@ def variant_in_forbidden_gene(variant_obj: ReportVariant, forbidden_genes):
 
     # Allow for exclusion by Symbol too
     return any(tx_con['gene'] in forbidden_genes for tx_con in variant_obj.var_data.transcript_consequences)
+
+
+def remove_ignored_categories(results: ResultData):
+    """
+    strip ValidateMOI.ignore_categories from every variant, then remove variants which no longer hold up
+
+    ValidateMOI never assigns an ignored category, but history can carry one forward from a run where it wasn't
+    ignored. HPOFlagging has already applied phenotype_match, but an ignored category may have kept a variant in the
+    results, so that filter is repeated. It also removes variants with no categories left, along with any comp-het
+    calls which relied on them. Solo calls (no support_vars) which lost an ignored category are also removed if only
+    support_categories are left. Solo calls which lost nothing keep ValidateMOI's verdict, as Mitochondrial accepts
+    support-only calls. The summary stats are then regenerated, to describe what's left.
+
+    Args:
+        results (ResultData): updated in place
+    """
+    ignored_categories = get_categories_translated('ignore_categories')
+    support_categories = get_categories_translated('support_categories')
+
+    stripped: set[int] = set()
+    for participant in results.results.values():
+        for variant in participant.variants:
+            kept_categories = {cat: date for cat, date in variant.categories.items() if cat not in ignored_categories}
+            if len(kept_categories) < len(variant.categories):
+                stripped.add(id(variant))
+                variant.categories = kept_categories
+
+    # nothing was ignored, so HPOFlagging's verdicts all stand
+    if not stripped:
+        return
+
+    remove_phenotype_required_variants(results)
+
+    for participant in results.results.values():
+        participant.variants = [
+            variant
+            for variant in participant.variants
+            if id(variant) not in stripped or variant.support_vars or set(variant.categories) - support_categories
+        ]
+
+    generate_summary_stats(results)
 
 
 class HTMLBuilder:
@@ -846,6 +888,9 @@ def main(
     report_output_dir = Path(output).parent
 
     results_object = read_json_from_path(results, return_model=ResultData)
+
+    # history can carry forward categories which are now ignored, these shouldn't reach the report
+    remove_ignored_categories(results_object)
 
     # can be None if absent, or is a lookup of sample ID in VCF ~ an external ID
     external_id_map = parse_ids_from_file(ext_id_file)
