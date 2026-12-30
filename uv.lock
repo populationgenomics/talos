@@ -2227,7 +2227,7 @@ wheels = [
 
 [[package]]
 name = "talos"
-version = "13.0.5"
+version = "13.0.6"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
