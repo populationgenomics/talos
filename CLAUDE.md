@@ -15,7 +15,7 @@ uv run pytest -n auto                  # full suite, parallel via pytest-xdist (
 uv run pytest test/test_moi_tests.py -k test_genotype_calls   # single test
 uvx ruff check . && uvx ruff format --check .                 # lint (config in pyproject.toml)
 uv run pre-commit run --all-files      # ruff + mypy + cpg-id-checker, as run by hooks
-uvx bump-my-version bump patch         # version bump — touches 6 files, see [tool.bumpversion]
+uv version --bump patch                # version bump (pyproject.toml + uv.lock), then edit params.container in nextflow.config
 uv run --extra docs mkdocs serve       # docs preview (CI runs `mkdocs build --strict`)
 nextflow lint main.nf                  # CI lints Nextflow too (strict v2 parser syntax)
 ```
@@ -25,7 +25,7 @@ It carries the Python package, bcftools/htslib, echtvar and SVAFotate; only GATK
 elsewhere, from a public image (`params.gatk_container`). The tag must match `params.container`:
 
 ```bash
-docker build -t talos:13.0.5 .
+docker build -t "talos:$(uv version --short)" .
 ```
 
 Nextflow entrypoints (all take `-c nextflow.config`):

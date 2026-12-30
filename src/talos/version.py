@@ -1,1 +1,3 @@
-__version__ = '13.0.5'
+from importlib.metadata import version
+
+__version__ = version('talos')
