@@ -47,7 +47,7 @@ There are 3 main file paths you need to provide. The default locations for these
 To build the Docker image:
 
 ```
-docker build -t talos:13.0.5 .
+docker build -t talos:13.0.6 .
 ```
 
 ### **2. Download Annotation Resources**
