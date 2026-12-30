@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 See the v13 release note for the most recent backwards-incompatible changes.
 
-[13.0.5]
+[13.0.6]
 
 ## Fixed
 
@@ -29,7 +29,7 @@ See the v13 release note for the most recent backwards-incompatible changes.
 ## Changed
 
   * `pyproject.toml` is the single source of the Talos version, bumped with `uv version --bump <part>`. `params.container` in `nextflow.config` is the only copy to edit by hand. `bump-my-version` is removed, and the Docker and Apptainer images no longer set a `VERSION` environment variable
-
+  * CPG-internal: `[cohorts.<dataset>]` sections can replace global `ignore_categories`, `phenotype_match` and `support_categories`
 
 ## Security
 

@@ -4,7 +4,7 @@
 Build the Talos input TSV for a set of CPG Metamist cohorts. This is the first process of cpg_main.nf.
 
 Each cohort becomes one row, with the usual input TSV columns plus `cpg_dataset` (where its outputs go) and
-`sv_annotated` (GATK-SV's annotated SV VCF, which skips Talos's own SV annotation). The rules:
+`sv_annotated` (an annotated SV VCF, or CNV VCF for exomes, which skips Talos's own SV annotation). The rules:
 
 - a cohort's sequencing groups must all be in the cohort's own project, and that project must match the
   access level (`<dataset>-test` at `test`, the main project otherwise)
@@ -15,7 +15,7 @@ Each cohort becomes one row, with the usual input TSV columns plus `cpg_dataset`
   of the participant's SGs must be in it, and their other SGs are dropped. Dropped SGs aren't in the pedigree, so
   every stage leaves them out of the VCFs it reads
 - the small-variant VCF, and a pedigree entry for every SG, are required. All missing inputs, across all
-  cohorts, are reported together in one error. SV (genome only), mito, STR, history and the seqr map are
+  cohorts, are reported together in one error. SV (CNV for exomes), mito, STR, history and the seqr map are
   optional, and left blank when absent
 
 `--ignore_categories`, `--phenotype_match` and `--support_categories` replace those `ValidateMOI` lists in every
@@ -83,7 +83,8 @@ class AnalysisQuery:
 
     type: str
     stage: str | None = None
-    # most analyses carry meta.sequencing_type, but GATK-SV's annotated VCF exists only for genomes, and doesn't
+    # most analyses carry meta.sequencing_type, but the annotated SV (genome) and CNV
+    # (exome) VCFs don't, as each type exists for only one sequencing type
     by_sequencing_type: bool = True
 
     def meta(self, sequencing_type: str) -> dict[str, str]:
@@ -417,8 +418,10 @@ def build_config(
         if key in overrides:
             panel_section[dest] = overrides[key]
 
-    if 'solved_cases' in overrides:
-        config.setdefault('ValidateMOI', {})['solved_cases'] = overrides['solved_cases']
+    # allow a config section to define different ignored/pheno/support categories to the global mode
+    for key in (*MOI_OVERRIDE_KEYS, 'solved_cases'):
+        if key in overrides:
+            config.setdefault('ValidateMOI', {})[key] = overrides[key]
 
     html_section = config.setdefault('CreateTalosHTML', {})
     if 'external_labels' in (seq_type_overrides := overrides.get(sequencing_type, {})):
