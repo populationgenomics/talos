@@ -99,7 +99,7 @@ outputs (paths containing `_families-`) are skipped.
 | `ext_ids`      | Generated: `SG ID <tab> participant external ID`                                                                 | -            |
 | `config`       | Generated: see [Config](#config)                                                                                 | -            |
 | `seqr_map`     | Generated: `{SG ID: seqr family GUID}`, if the project's meta has `is_seqr` and `seqr-project-<sequencing_type>` | no           |
-| `sv_annotated` | Analysis type `single_dataset_sv_annotated`, genome only, not filtered on sequencing type                        | no           |
+| `sv_annotated` | Analysis type `single_dataset_sv_annotated` (genome) or `single_dataset_cnv_annotated` (exome), not filtered on `meta.sequencing_type` | no           |
 | `mito`         | Analysis type `vcf`, `meta.stage = GenerateMitoJointCall`                                                        | no           |
 | `str`          | Analysis type `vcf`, `meta.stage = MakeStripyJointCall`                                                          | no           |
 | `history`      | Analysis type `aip-results`. Talos v1 results are lifted forward on read                                         | no           |
@@ -141,8 +141,14 @@ config is:
 | `forced_panels`                   | `GeneratePanelData.forced_panels`         |
 | `blacklist`                       | `GeneratePanelData.blacklist`             |
 | `solved_cases`                    | `ValidateMOI.solved_cases`                |
+| `ignore_categories`               | `ValidateMOI.ignore_categories`           |
+| `phenotype_match`                 | `ValidateMOI.phenotype_match`             |
+| `support_categories`              | `ValidateMOI.support_categories`          |
 | `<sequencing_type>.external_labels` | `CreateTalosHTML.external_labels`       |
 | `hyperlinks`                      | `CreateTalosHTML.hyperlinks`              |
+
+Each key replaces the generic value outright, and lists are not merged. A dataset adding to the generic
+`ignore_categories` must repeat the generic entries, and `[]` empties the list for that dataset.
 
 If the dataset is in seqr, seqr family-page and variant links replace any `hyperlinks`.
 

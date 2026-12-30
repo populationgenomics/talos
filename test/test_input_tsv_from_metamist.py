@@ -283,6 +283,32 @@ def test_build_config_moi_overrides():
     assert partial['ValidateMOI'] == {**BASE_CONFIG['ValidateMOI'], 'phenotype_match': ['avilow']}
 
 
+def test_build_config_dataset_moi_lists():
+    """[cohorts.<dataset>] lists replace the generic ones, and are replaced by run-level overrides"""
+    base = copy.deepcopy(BASE_CONFIG)
+    base['ValidateMOI'].update(
+        {'ignore_categories': ['exomiser', 'svdb'], 'phenotype_match': ['avilow'], 'support_categories': ['spliceai']},
+    )
+    base['cohorts']['alpha'].update({'ignore_categories': ['pm5'], 'phenotype_match': []})
+
+    # replaced, not merged. An empty list counts as set, and an unset key keeps the generic list
+    alpha = itm.build_config(base, 'alpha', 'genome', None)
+    assert alpha['ValidateMOI'] == {
+        'gnomad_max_af': 0.01,
+        'solved_cases': ['SGFATHER'],
+        'ignore_categories': ['pm5'],
+        'phenotype_match': [],
+        'support_categories': ['spliceai'],
+    }
+
+    # other datasets are unaffected
+    assert itm.build_config(base, 'beta', 'genome', None)['ValidateMOI'] == base['ValidateMOI']
+
+    # a run-level override beats the dataset's list, leaving its other lists alone
+    overridden = itm.build_config(base, 'alpha', 'genome', None, {'ignore_categories': ['svdb']})
+    assert overridden['ValidateMOI'] == {**alpha['ValidateMOI'], 'ignore_categories': ['svdb']}
+
+
 def test_cli_main_moi_overrides(monkeypatch):
     captured: dict = {}
     monkeypatch.setattr(itm, 'main', lambda **kwargs: captured.update(kwargs))
@@ -363,6 +389,7 @@ def test_analysis_query_meta():
     assert itm.MITO_VCF.meta('genome') == {'stage': 'GenerateMitoJointCall', 'sequencing_type': 'genome'}
     assert itm.HISTORY.meta('exome') == {'sequencing_type': 'exome'}
     assert itm.SV_ANNOTATED_VCF.meta('genome') == {}
+    assert itm.CNV_ANNOTATED_VCF.meta('exome') == {}
 
 
 @pytest.mark.parametrize(
@@ -378,6 +405,7 @@ def test_cohort_root(access_level, bucket):
 ANALYSES = {
     ('alpha-test', itm.SMALL_VARIANT_VCF): 'gs://cpg-alpha-test/alpha.vcf.bgz',
     ('alpha-test', itm.SV_ANNOTATED_VCF): 'gs://cpg-alpha-test/alpha_sv.vcf.bgz',
+    ('alpha-test', itm.CNV_ANNOTATED_VCF): 'gs://cpg-alpha-test/alpha_cnv.vcf.bgz',
     ('alpha-test', itm.MITO_VCF): 'gs://cpg-alpha-test/alpha_mito.vcf.bgz',
     ('alpha-test', itm.HISTORY): 'gs://cpg-alpha-test/history.json',
     ('beta-test', itm.SMALL_VARIANT_VCF): 'gs://cpg-beta-test/beta.vcf.bgz',
@@ -433,14 +461,15 @@ def test_gather_cohort_inputs(fake_metamist):
     assert beta.pedigree == [['FAM3', 'SGSINGLETON', '0', '0', '0', '2', '']]
 
     assert {sequencing_type for _project, _analysis, sequencing_type in queried} == {'genome'}
+    assert itm.CNV_ANNOTATED_VCF not in {analysis for _project, analysis, _seq_type in queried}
 
 
-def test_gather_cohort_inputs_exome_skips_sv(fake_metamist):
+def test_gather_cohort_inputs_exome_uses_cnv(fake_metamist):
     _analyses, queried = fake_metamist
     (alpha,) = itm.gather_cohort_inputs(['COH0001'], 'test', 'exome', BASE_CONFIG)
 
     assert [row[1] for row in alpha.pedigree] == ['SGPROBANDEXOME']
-    assert alpha.sv_annotated is None
+    assert alpha.sv_annotated == 'gs://cpg-alpha-test/alpha_cnv.vcf.bgz'
     assert itm.SV_ANNOTATED_VCF not in {analysis for _project, analysis, _seq_type in queried}
 
 
