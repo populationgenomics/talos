@@ -22,14 +22,15 @@ From: mambaorg/micromamba:2.9.0-alpine3.22
     export MAMBA_ROOT_PREFIX=/opt/conda
     PYTHON_VERSION=3.13
     BCFTOOLS_VERSION=1.24
-    ECHTVAR_VERSION=0.2.4
+    ECHTVAR_VERSION=v0.2.4
     micromamba install -y -n base -c conda-forge -c bioconda --strict-channel-priority \
         "python=${PYTHON_VERSION}" \
         'uv=0.9.26' \
-        "echtvar=${ECHTVAR_VERSION}" \
         "bcftools=${BCFTOOLS_VERSION}" "htslib=${BCFTOOLS_VERSION}" \
         wget git coreutils
     micromamba clean --all --yes
+    # MEMO: echtvar is better installed from pre-built bin (less dependencies)
+    wget -O /opt/conda/bin/echtvar "https://github.com/brentp/echtvar/releases/download/${ECHTVAR_VERSION}/echtvar-${ECHTVAR_VERSION}-x86_64-unknown-linux-musl" && chmod +x /opt/conda/bin/echtvar
     export PATH=/opt/conda/bin:$PATH
 
     # Install talos itself
